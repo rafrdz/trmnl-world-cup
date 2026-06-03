@@ -9,9 +9,52 @@ import (
 	"os"
 	"sync"
 	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 var footballAPIBase = "https://api.football-data.org/v4"
+
+// Prometheus metrics
+var (
+	webhookRequestsTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "webhook_requests_total",
+			Help: "Total number of webhook requests",
+		},
+		[]string{"status"},
+	)
+	webhookDuration = prometheus.NewHistogram(
+		prometheus.HistogramOpts{
+			Name:    "webhook_duration_seconds",
+			Help:    "Total webhook request duration",
+			Buckets: prometheus.DefBuckets,
+		},
+	)
+	apiRequestsTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "api_requests_total",
+			Help: "Total requests to football-data.org",
+		},
+		[]string{"endpoint", "status"},
+	)
+	apiDuration = prometheus.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Name:    "api_duration_seconds",
+			Help:    "Duration of football-data.org API calls",
+			Buckets: prometheus.DefBuckets,
+		},
+		[]string{"endpoint"},
+	)
+)
+
+func init() {
+	prometheus.MustRegister(webhookRequestsTotal)
+	prometheus.MustRegister(webhookDuration)
+	prometheus.MustRegister(apiRequestsTotal)
+	prometheus.MustRegister(apiDuration)
+}
 
 // API response types
 
@@ -109,6 +152,7 @@ type WebhookResponse struct {
 }
 
 func fetchFootballData(endpoint, apiKey string) ([]byte, error) {
+	start := time.Now()
 	req, err := http.NewRequest("GET", footballAPIBase+endpoint, nil)
 	if err != nil {
 		return nil, err
@@ -116,10 +160,17 @@ func fetchFootballData(endpoint, apiKey string) ([]byte, error) {
 	req.Header.Set("X-Auth-Token", apiKey)
 
 	resp, err := http.DefaultClient.Do(req)
+	duration := time.Since(start).Seconds()
 	if err != nil {
+		apiRequestsTotal.WithLabelValues(endpoint, "error").Inc()
+		apiDuration.WithLabelValues(endpoint).Observe(duration)
 		return nil, err
 	}
 	defer resp.Body.Close()
+
+	statusLabel := fmt.Sprintf("%d", resp.StatusCode)
+	apiRequestsTotal.WithLabelValues(endpoint, statusLabel).Inc()
+	apiDuration.WithLabelValues(endpoint).Observe(duration)
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("API error %d: %s", resp.StatusCode, resp.Status)
@@ -151,8 +202,12 @@ func transformTeam(t Team) TransformedTeam {
 }
 
 func webhookHandler(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+
 	apiKey := r.Header.Get("X-Auth-Token")
 	if apiKey == "" {
+		webhookRequestsTotal.WithLabelValues("401").Inc()
+		webhookDuration.Observe(time.Since(start).Seconds())
 		http.Error(w, `{"error":"Missing X-Auth-Token header"}`, http.StatusUnauthorized)
 		return
 	}
@@ -182,22 +237,30 @@ func webhookHandler(w http.ResponseWriter, r *http.Request) {
 	wg.Wait()
 
 	if matchesErr != nil {
+		webhookRequestsTotal.WithLabelValues("502").Inc()
+		webhookDuration.Observe(time.Since(start).Seconds())
 		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, matchesErr.Error()), http.StatusBadGateway)
 		return
 	}
 	if standingsErr != nil {
+		webhookRequestsTotal.WithLabelValues("502").Inc()
+		webhookDuration.Observe(time.Since(start).Seconds())
 		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, standingsErr.Error()), http.StatusBadGateway)
 		return
 	}
 
 	var matchesResp MatchesResponse
 	if err := json.Unmarshal(matchesBody, &matchesResp); err != nil {
+		webhookRequestsTotal.WithLabelValues("500").Inc()
+		webhookDuration.Observe(time.Since(start).Seconds())
 		http.Error(w, `{"error":"Failed to parse matches"}`, http.StatusInternalServerError)
 		return
 	}
 
 	var standingsResp StandingsResponse
 	if err := json.Unmarshal(standingsBody, &standingsResp); err != nil {
+		webhookRequestsTotal.WithLabelValues("500").Inc()
+		webhookDuration.Observe(time.Since(start).Seconds())
 		http.Error(w, `{"error":"Failed to parse standings"}`, http.StatusInternalServerError)
 		return
 	}
@@ -249,6 +312,9 @@ func webhookHandler(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)
+
+	webhookRequestsTotal.WithLabelValues("200").Inc()
+	webhookDuration.Observe(time.Since(start).Seconds())
 }
 
 func healthHandler(w http.ResponseWriter, r *http.Request) {
@@ -264,6 +330,7 @@ func main() {
 
 	http.HandleFunc("/webhook", webhookHandler)
 	http.HandleFunc("/health", healthHandler)
+	http.Handle("/metrics", promhttp.Handler())
 
 	log.Printf("TRMNL World Cup webhook server running on port %s", port)
 	log.Fatal(http.ListenAndServe(":"+port, nil))
