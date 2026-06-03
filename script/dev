@@ -1,0 +1,26 @@
+#!/bin/bash
+
+# Check to see if the trmnl_preview gem is installed
+if ! bundle list --name-only 2>/dev/null | grep -q '^trmnl_preview$'; then
+  echo "The trmnl_preview gem is not installed. Run 'bundle install' to install it."
+  exit 1
+fi
+
+# Prefix each line with a label
+prefix() {
+  local label="$1"
+  while IFS= read -r line; do
+    printf '[%s] %s\n' "$label" "$line"
+  done
+}
+
+# Start the Go server in the background
+echo "[go] Starting Go server..."
+(cd server && go run main.go 2>&1 | prefix "go") &
+GO_PID=$!
+
+# Ensure the Go server is stopped when the script exits
+trap "kill $GO_PID 2>/dev/null" EXIT
+
+# Start the trmnlp dev server
+bundle exec trmnlp serve 2>&1 | prefix "trmnlp"

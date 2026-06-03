@@ -1,0 +1,20 @@
+{% assign in_play = matches | where: "status", "IN_PLAY" %}
+{% assign paused = matches | where: "status", "PAUSED" %}
+{% assign live = in_play | concat: paused %}
+{% assign timed = matches | where: "status", "TIMED" %}
+{% assign finished = matches | where: "status", "FINISHED" | reverse %}
+
+<div class="layout layout--col layout--top gap--none" data-content-limiter="true">
+  {% if matches == nil or matches.size == 0 %}
+    <div class="flex flex--col flex--center-x flex--center-y" style="height:100%">
+      <span class="title title--small" data-pixel-perfect="true">No matches</span>
+    </div>
+  {% elsif live.size > 0 %}
+    {% render "matches_section", section_matches: live, section_title: "LIVE", section_limit: 3, section_live: true %}
+  {% elsif timed.size > 0 %}
+    {% render "matches_section", section_matches: timed, section_title: "NEXT", section_limit: 3 %}
+  {% else %}
+    {% render "matches_section", section_matches: finished, section_title: "RESULTS", section_limit: 3 %}
+  {% endif %}
+</div>
+{% render "wc_title_bar", title_text: "WC 2026" %}

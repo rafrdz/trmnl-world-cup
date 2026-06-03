@@ -1,0 +1,25 @@
+---
+strategy: webhook
+no_screen_padding: 'no'
+dark_mode: 'no'
+webhook_url: "{{ webhook_url }}/webhook"
+webhook_headers: "X-Auth-Token={{ api_key }}"
+name: World Cup 2026
+refresh_interval: 15
+custom_fields:
+  - keyname: instance_name
+    name: World Cup 2026
+    field_type: author_bio
+    description: Follow FIFA World Cup 2026 matches, live scores, and results on your TRMNL display.
+    github_url: https://github.com/rafrdz/trmnl-world-cup
+    learn_more_url: https://www.football-data.org/
+  - keyname: webhook_url
+    name: Webhook URL
+    field_type: text
+    description: "The URL of your webhook server (e.g. https://your-server.com)"
+    placeholder: "https://your-server.com"
+  - keyname: api_key
+    name: API Key
+    field_type: password
+    description: "Your football-data.org API key. Get a free one at https://www.football-data.org/client/register"
+    placeholder: "your-api-key-here"

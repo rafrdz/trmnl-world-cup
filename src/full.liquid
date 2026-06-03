@@ -1,0 +1,66 @@
+{% if matches == nil or matches.size == 0 %}
+  <div class="layout layout--col layout--center gap--small" data-content-limiter="true">
+    <span class="title" data-pixel-perfect="true">No matches available</span>
+    <span class="description" data-pixel-perfect="true">Check back when the tournament begins!</span>
+  </div>
+{% else %}
+  {% assign in_play = matches | where: "status", "IN_PLAY" %}
+  {% assign paused = matches | where: "status", "PAUSED" %}
+  {% assign live = in_play | concat: paused %}
+  {% assign timed = matches | where: "status", "TIMED" %}
+  {% assign scheduled = matches | where: "status", "SCHEDULED" %}
+  {% assign upcoming = timed | concat: scheduled %}
+  {% assign finished = matches | where: "status", "FINISHED" | reverse %}
+
+  {% assign panel_count = 0 %}
+  {% if live.size > 0 %}{% assign panel_count = panel_count | plus: 1 %}{% endif %}
+  {% if upcoming.size > 0 %}{% assign panel_count = panel_count | plus: 1 %}{% endif %}
+  {% if finished.size > 0 %}{% assign panel_count = panel_count | plus: 1 %}{% endif %}
+
+  <div class="layout layout--row layout--top gap--none">
+    {% if live.size > 0 %}
+      <div class="wc-panel">
+        <div class="wc-section">
+          <div class="wc-section-header">
+            <span class="label label--small label--inverted">● LIVE</span>
+            <span class="label label--xsmall label--gray" data-panel-date="live"></span>
+          </div>
+          {% for m in live limit: 6 %}
+            {% render "match_row", match: m %}
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+
+    {% if upcoming.size > 0 %}
+      <div class="wc-panel">
+        <div class="wc-section">
+          <div class="wc-section-header">
+            <span class="label label--small label--gray">UPCOMING</span>
+            <span class="label label--xsmall label--gray" data-panel-date="upcoming"></span>
+          </div>
+          {% for m in upcoming limit: 8 %}
+            {% render "match_row_dated", match: m %}
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+
+    {% if finished.size > 0 %}
+      <div class="wc-panel">
+        <div class="wc-section">
+          <div class="wc-section-header">
+            <span class="label label--small label--gray">RESULTS</span>
+            <span class="label label--xsmall label--gray" data-panel-date="results"></span>
+          </div>
+          {% for m in finished limit: 8 %}
+            {% render "match_row_dated", match: m %}
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+  </div>
+
+  {% render "wc_standings", standings: standings %}
+{% endif %}
+{% render "wc_title_bar", title_text: trmnl.plugin_settings.instance_name %}

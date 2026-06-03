@@ -1,0 +1,548 @@
+variables:
+  trmnl:
+    plugin_settings:
+      instance_name: World Cup 2026
+    user:
+      time_zone_iana: America/Chicago
+    system:
+      timestamp_utc: "2026-06-15T20:00:00Z"
+  matches:
+    - id: 1
+      utcDate: "2026-06-14T18:00:00Z"
+      status: "FINISHED"
+      stage: "GROUP_STAGE"
+      group: "Group A"
+      homeTeam:
+        tla: "USA"
+        shortName: "USA"
+        crest: "https://crests.football-data.org/7850.png"
+      awayTeam:
+        tla: "MEX"
+        shortName: "Mexico"
+        crest: "https://crests.football-data.org/769.svg"
+      score:
+        winner: "HOME_TEAM"
+        fullTime:
+          home: 2
+          away: 1
+    - id: 2
+      utcDate: "2026-06-14T21:00:00Z"
+      status: "FINISHED"
+      stage: "GROUP_STAGE"
+      group: "Group B"
+      homeTeam:
+        tla: "JPN"
+        shortName: "Japan"
+        crest: "https://crests.football-data.org/8601.svg"
+      awayTeam:
+        tla: "CAN"
+        shortName: "Canada"
+        crest: "https://crests.football-data.org/7919.svg"
+      score:
+        winner: "HOME_TEAM"
+        fullTime:
+          home: 2
+          away: 0
+    - id: 3
+      utcDate: "2026-06-15T18:00:00Z"
+      status: "FINISHED"
+      stage: "GROUP_STAGE"
+      group: "Group C"
+      homeTeam:
+        tla: "ENG"
+        shortName: "England"
+        crest: "https://crests.football-data.org/770.svg"
+      awayTeam:
+        tla: "NGA"
+        shortName: "Nigeria"
+        crest: "https://crests.football-data.org/8025.svg"
+      score:
+        winner: "DRAW"
+        fullTime:
+          home: 1
+          away: 1
+    - id: 4
+      utcDate: "2026-06-15T20:00:00Z"
+      status: "IN_PLAY"
+      stage: "GROUP_STAGE"
+      group: "Group D"
+      homeTeam:
+        tla: "BRA"
+        shortName: "Brazil"
+        crest: "https://crests.football-data.org/764.svg"
+      awayTeam:
+        tla: "ARG"
+        shortName: "Argentina"
+        crest: "https://crests.football-data.org/762.svg"
+      score:
+        winner: null
+        fullTime:
+          home: 1
+          away: 1
+    - id: 5
+      utcDate: "2026-06-15T23:00:00Z"
+      status: "TIMED"
+      stage: "GROUP_STAGE"
+      group: "Group A"
+      homeTeam:
+        tla: "GER"
+        shortName: "Germany"
+        crest: "https://crests.football-data.org/759.svg"
+      awayTeam:
+        tla: "FRA"
+        shortName: "France"
+        crest: "https://crests.football-data.org/773.svg"
+      score:
+        winner: null
+        fullTime:
+          home: null
+          away: null
+    - id: 6
+      utcDate: "2026-06-16T15:00:00Z"
+      status: "TIMED"
+      stage: "GROUP_STAGE"
+      group: "Group B"
+      homeTeam:
+        tla: "ESP"
+        shortName: "Spain"
+        crest: "https://crests.football-data.org/760.svg"
+      awayTeam:
+        tla: "ITA"
+        shortName: "Italy"
+        crest: "https://crests.football-data.org/784.svg"
+      score:
+        winner: null
+        fullTime:
+          home: null
+          away: null
+    - id: 7
+      utcDate: "2026-06-16T18:00:00Z"
+      status: "SCHEDULED"
+      stage: "GROUP_STAGE"
+      group: "Group C"
+      homeTeam:
+        tla: "POR"
+        shortName: "Portugal"
+        crest: "https://crests.football-data.org/765.svg"
+      awayTeam:
+        tla: "KOR"
+        shortName: "South Korea"
+        crest: "https://crests.football-data.org/8602.svg"
+      score:
+        winner: null
+        fullTime:
+          home: null
+          away: null
+  standings:
+    - group: "Group A"
+      table:
+        - position: 1
+          team: { tla: "USA" }
+          played: 1
+          won: 1
+          draw: 0
+          lost: 0
+          gd: 1
+          points: 3
+        - position: 2
+          team: { tla: "GER" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+        - position: 3
+          team: { tla: "FRA" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+        - position: 4
+          team: { tla: "MEX" }
+          played: 1
+          won: 0
+          draw: 0
+          lost: 1
+          gd: -1
+          points: 0
+    - group: "Group B"
+      table:
+        - position: 1
+          team: { tla: "JPN" }
+          played: 1
+          won: 1
+          draw: 0
+          lost: 0
+          gd: 2
+          points: 3
+        - position: 2
+          team: { tla: "ESP" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+        - position: 3
+          team: { tla: "ITA" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+        - position: 4
+          team: { tla: "CAN" }
+          played: 1
+          won: 0
+          draw: 0
+          lost: 1
+          gd: -2
+          points: 0
+    - group: "Group C"
+      table:
+        - position: 1
+          team: { tla: "ENG" }
+          played: 1
+          won: 0
+          draw: 1
+          lost: 0
+          gd: 0
+          points: 1
+        - position: 2
+          team: { tla: "NGA" }
+          played: 1
+          won: 0
+          draw: 1
+          lost: 0
+          gd: 0
+          points: 1
+        - position: 3
+          team: { tla: "POR" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+        - position: 4
+          team: { tla: "KOR" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+    - group: "Group D"
+      table:
+        - position: 1
+          team: { tla: "BRA" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+        - position: 2
+          team: { tla: "ARG" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+        - position: 3
+          team: { tla: "COL" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+        - position: 4
+          team: { tla: "PAR" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+    - group: "Group E"
+      table:
+        - position: 1
+          team: { tla: "NED" }
+          played: 1
+          won: 1
+          draw: 0
+          lost: 0
+          gd: 2
+          points: 3
+        - position: 2
+          team: { tla: "SEN" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+        - position: 3
+          team: { tla: "ECU" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+        - position: 4
+          team: { tla: "QAT" }
+          played: 1
+          won: 0
+          draw: 0
+          lost: 1
+          gd: -2
+          points: 0
+    - group: "Group F"
+      table:
+        - position: 1
+          team: { tla: "BEL" }
+          played: 1
+          won: 1
+          draw: 0
+          lost: 0
+          gd: 1
+          points: 3
+        - position: 2
+          team: { tla: "CRO" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+        - position: 3
+          team: { tla: "MAR" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+        - position: 4
+          team: { tla: "CRC" }
+          played: 1
+          won: 0
+          draw: 0
+          lost: 1
+          gd: -1
+          points: 0
+    - group: "Group G"
+      table:
+        - position: 1
+          team: { tla: "SUI" }
+          played: 1
+          won: 1
+          draw: 0
+          lost: 0
+          gd: 1
+          points: 3
+        - position: 2
+          team: { tla: "SRB" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+        - position: 3
+          team: { tla: "CMR" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+        - position: 4
+          team: { tla: "GHA" }
+          played: 1
+          won: 0
+          draw: 0
+          lost: 1
+          gd: -1
+          points: 0
+    - group: "Group H"
+      table:
+        - position: 1
+          team: { tla: "URU" }
+          played: 1
+          won: 1
+          draw: 0
+          lost: 0
+          gd: 2
+          points: 3
+        - position: 2
+          team: { tla: "POR" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+        - position: 3
+          team: { tla: "KOR" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+        - position: 4
+          team: { tla: "GHA" }
+          played: 1
+          won: 0
+          draw: 0
+          lost: 1
+          gd: -2
+          points: 0
+    - group: "Group I"
+      table:
+        - position: 1
+          team: { tla: "POL" }
+          played: 1
+          won: 1
+          draw: 0
+          lost: 0
+          gd: 1
+          points: 3
+        - position: 2
+          team: { tla: "SAU" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+        - position: 3
+          team: { tla: "AUS" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+        - position: 4
+          team: { tla: "TUN" }
+          played: 1
+          won: 0
+          draw: 0
+          lost: 1
+          gd: -1
+          points: 0
+    - group: "Group J"
+      table:
+        - position: 1
+          team: { tla: "DEN" }
+          played: 1
+          won: 0
+          draw: 1
+          lost: 0
+          gd: 0
+          points: 1
+        - position: 2
+          team: { tla: "WAL" }
+          played: 1
+          won: 0
+          draw: 1
+          lost: 0
+          gd: 0
+          points: 1
+        - position: 3
+          team: { tla: "IRN" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+        - position: 4
+          team: { tla: "CIV" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+    - group: "Group K"
+      table:
+        - position: 1
+          team: { tla: "AUT" }
+          played: 1
+          won: 1
+          draw: 0
+          lost: 0
+          gd: 2
+          points: 3
+        - position: 2
+          team: { tla: "UKR" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+        - position: 3
+          team: { tla: "ALG" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+        - position: 4
+          team: { tla: "CHI" }
+          played: 1
+          won: 0
+          draw: 0
+          lost: 1
+          gd: -2
+          points: 0
+    - group: "Group L"
+      table:
+        - position: 1
+          team: { tla: "SWE" }
+          played: 1
+          won: 0
+          draw: 1
+          lost: 0
+          gd: 0
+          points: 1
+        - position: 2
+          team: { tla: "EGY" }
+          played: 1
+          won: 0
+          draw: 1
+          lost: 0
+          gd: 0
+          points: 1
+        - position: 3
+          team: { tla: "NZL" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+        - position: 4
+          team: { tla: "PAN" }
+          played: 0
+          won: 0
+          draw: 0
+          lost: 0
+          gd: 0
+          points: 0
+
+custom_fields:
+  api_key: "{{ env.FOOTBALL_DATA_API_KEY }}"
+  webhook_url: "http://localhost:3000"

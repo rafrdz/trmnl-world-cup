@@ -1,0 +1,288 @@
+<style>
+  .wc-match {
+    display: flex;
+    align-items: center;
+    padding: 4px 0;
+    border-bottom: 1px solid #e0e0e0;
+  }
+  .wc-match:last-child {
+    border-bottom: none;
+  }
+  .wc-team {
+    flex: 1 1 0;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .wc-team--home {
+    text-align: right;
+    padding-right: 6px;
+  }
+  .wc-team--away {
+    padding-left: 6px;
+  }
+  .wc-score {
+    flex-shrink: 0;
+    width: 60px;
+    text-align: center;
+  }
+  .wc-crest {
+    width: 14px;
+    height: 14px;
+    vertical-align: middle;
+    display: inline-block;
+  }
+  .wc-live-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #000;
+    margin-right: 4px;
+    vertical-align: middle;
+  }
+  .wc-stage {
+    margin-top: 1px;
+    white-space: nowrap;
+  }
+  .wc-date {
+    flex-shrink: 0;
+    width: 40px;
+    text-align: left;
+    padding-right: 4px;
+  }
+  .flex--1 {
+    flex: 1;
+    min-width: 0;
+  }
+  .wc-panel {
+    flex: 1;
+    min-width: 0;
+    padding: 0 8px;
+    border-right: 2px solid #c0c0c0;
+  }
+  .wc-panel:first-child {
+    padding-left: 0;
+  }
+  .wc-panel:last-child {
+    border-right: none;
+    padding-right: 0;
+  }
+  .wc-section {
+    margin-bottom: 6px;
+  }
+  .wc-section:last-child {
+    margin-bottom: 0;
+  }
+  .wc-section-header {
+    margin-bottom: 4px;
+    padding-bottom: 4px;
+    border-bottom: 2px solid #000;
+  }
+  .wc-standings-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .wc-group {
+    flex: 1 1 calc(16.66% - 6px);
+    min-width: 90px;
+  }
+  .wc-group-header {
+    margin-bottom: 2px;
+    padding-bottom: 2px;
+    border-bottom: 1px solid #000;
+  }
+  .wc-table-header, .wc-table-row {
+    display: flex;
+    align-items: center;
+    padding: 1px 0;
+  }
+  .wc-table-header {
+    border-bottom: 1px solid #c0c0c0;
+  }
+  .wc-table-row {
+    border-bottom: 1px solid #e0e0e0;
+  }
+  .wc-table-row:last-child {
+    border-bottom: none;
+  }
+  .wc-col-pos { width: 16px; text-align: center; }
+  .wc-col-team { flex: 1; padding: 0 2px; }
+  .wc-col-stat { width: 20px; text-align: center; }
+  .wc-col-pts { width: 22px; text-align: center; font-weight: bold; }
+
+</style>
+
+<script>
+  document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('[data-utc-time]').forEach(function(el) {
+      try {
+        var d = new Date(el.getAttribute('data-utc-time'));
+        el.textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+      } catch(e) {}
+    });
+
+    var today = new Date();
+    var yesterday = new Date(today);
+    yesterday.setDate(today.getDate() - 1);
+    var tomorrow = new Date(today);
+    tomorrow.setDate(today.getDate() + 1);
+    var fmt = function(d) { return d.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
+
+    var dateEls = document.querySelectorAll('[data-panel-date]');
+    dateEls.forEach(function(el) {
+      var type = el.getAttribute('data-panel-date');
+      if (type === 'live') el.textContent = fmt(today);
+      else if (type === 'upcoming') el.textContent = fmt(today) + ' – ' + fmt(tomorrow);
+      else if (type === 'results') el.textContent = fmt(yesterday) + ' – ' + fmt(today);
+    });
+
+    document.querySelectorAll('[data-match-date]').forEach(function(el) {
+      try {
+        var d = new Date(el.getAttribute('data-match-date'));
+        el.textContent = fmt(d);
+      } catch(e) {}
+    });
+  });
+  });
+</script>
+
+{% template match_row %}
+  <div class="wc-match">
+    <span class="description wc-team wc-team--home">
+      {{ match.homeTeam.tla | default: match.homeTeam.shortName | default: "TBD" }}
+      {% if match.homeTeam.crest %}<img class="wc-crest" src="{{ match.homeTeam.crest }}" />{% endif %}
+    </span>
+    <span class="wc-score">
+      {% if match.status == "FINISHED" %}
+        <span class="value value--xxsmall">{{ match.score.fullTime.home }} – {{ match.score.fullTime.away }}</span>
+      {% elsif match.status == "IN_PLAY" or match.status == "PAUSED" %}
+        <span class="value value--xxsmall" style="font-weight:900">{{ match.score.fullTime.home }} – {{ match.score.fullTime.away }}</span>
+      {% elsif match.status == "TIMED" or match.status == "SCHEDULED" %}
+        <span class="label label--small" data-utc-time="{{ match.utcDate }}">{{ match.utcDate | date: "%H:%M" }}</span>
+      {% elsif match.status == "POSTPONED" %}
+        <span class="label label--small label--outline">PPD</span>
+      {% else %}
+        <span class="label label--small label--outline">–</span>
+      {% endif %}
+      {% if match.group %}
+        <div class="wc-stage"><span class="label label--xsmall label--gray">{{ match.group | remove: "GROUP_" | remove: "Group " }}</span></div>
+      {% elsif match.stage and match.stage != "GROUP_STAGE" %}
+        <div class="wc-stage"><span class="label label--xsmall label--gray">{{ match.stage | replace: "_", " " | capitalize }}</span></div>
+      {% endif %}
+    </span>
+    <span class="description wc-team wc-team--away">
+      {% if match.awayTeam.crest %}<img class="wc-crest" src="{{ match.awayTeam.crest }}" />{% endif %}
+      {{ match.awayTeam.tla | default: match.awayTeam.shortName | default: "TBD" }}
+    </span>
+  </div>
+{% endtemplate %}
+
+{% template match_row_dated %}
+  <div class="wc-match">
+    <span class="label label--xsmall wc-date" data-match-date="{{ match.utcDate }}">{{ match.utcDate | date: "%b %d" }}</span>
+    <span class="description wc-team wc-team--home">
+      {{ match.homeTeam.tla | default: match.homeTeam.shortName | default: "TBD" }}
+      {% if match.homeTeam.crest %}<img class="wc-crest" src="{{ match.homeTeam.crest }}" />{% endif %}
+    </span>
+    <span class="wc-score">
+      {% if match.status == "FINISHED" %}
+        <span class="value value--xxsmall">{{ match.score.fullTime.home }} – {{ match.score.fullTime.away }}</span>
+      {% elsif match.status == "TIMED" or match.status == "SCHEDULED" %}
+        <span class="label label--small" data-utc-time="{{ match.utcDate }}">{{ match.utcDate | date: "%H:%M" }}</span>
+      {% elsif match.status == "POSTPONED" %}
+        <span class="label label--small label--outline">PPD</span>
+      {% else %}
+        <span class="label label--small label--outline">–</span>
+      {% endif %}
+      {% if match.group %}
+        <div class="wc-stage"><span class="label label--xsmall label--gray">{{ match.group | remove: "GROUP_" | remove: "Group " }}</span></div>
+      {% elsif match.stage and match.stage != "GROUP_STAGE" %}
+        <div class="wc-stage"><span class="label label--xsmall label--gray">{{ match.stage | replace: "_", " " | capitalize }}</span></div>
+      {% endif %}
+    </span>
+    <span class="description wc-team wc-team--away">
+      {% if match.awayTeam.crest %}<img class="wc-crest" src="{{ match.awayTeam.crest }}" />{% endif %}
+      {{ match.awayTeam.tla | default: match.awayTeam.shortName | default: "TBD" }}
+    </span>
+  </div>
+{% endtemplate %}
+
+{% template matches_section %}
+  {% if section_matches.size > 0 %}
+    <div class="wc-section">
+      <div class="wc-section-header">
+        {% if section_live %}
+          <span class="label label--small label--inverted">{{ section_title }}</span>
+        {% else %}
+          <span class="label label--small label--gray">{{ section_title }}</span>
+        {% endif %}
+      </div>
+      {% for m in section_matches limit: section_limit %}
+        {% render "match_row", match: m %}
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endtemplate %}
+
+{% template wc_content %}
+  {% if matches == nil or matches.size == 0 %}
+    <div class="flex flex--col flex--center-x flex--center-y gap--small" style="height:100%">
+      <span class="title" data-pixel-perfect="true">No matches available</span>
+      <span class="description" data-pixel-perfect="true">Check back when the tournament begins!</span>
+    </div>
+  {% else %}
+    {% assign in_play = matches | where: "status", "IN_PLAY" %}
+    {% assign paused = matches | where: "status", "PAUSED" %}
+    {% assign live = in_play | concat: paused %}
+    {% assign timed = matches | where: "status", "TIMED" %}
+    {% assign scheduled = matches | where: "status", "SCHEDULED" %}
+    {% assign upcoming = timed | concat: scheduled %}
+    {% assign finished = matches | where: "status", "FINISHED" | reverse %}
+
+    {% render "matches_section", section_matches: live, section_title: "LIVE", section_limit: live_limit, section_live: true %}
+    {% render "matches_section", section_matches: upcoming, section_title: "UPCOMING", section_limit: upcoming_limit %}
+    {% render "matches_section", section_matches: finished, section_title: "RESULTS", section_limit: results_limit %}
+  {% endif %}
+{% endtemplate %}
+
+{% template wc_standings %}
+  {% if standings.size > 0 %}
+    <div class="wc-section">
+      <div class="wc-section-header">
+        <span class="label label--small label--gray">GROUP STANDINGS</span>
+      </div>
+      <div class="wc-standings-grid">
+        {% for group in standings %}
+          <div class="wc-group">
+            <div class="wc-group-header">
+              <span class="label label--xsmall label--inverted">{{ group.group | remove: "GROUP_" }}</span>
+            </div>
+            <div class="wc-table-header">
+              <span class="label label--xsmall wc-col-team">Team</span>
+              <span class="label label--xsmall wc-col-stat">W</span>
+              <span class="label label--xsmall wc-col-stat">D</span>
+              <span class="label label--xsmall wc-col-stat">L</span>
+              <span class="label label--xsmall wc-col-pts">Pts</span>
+            </div>
+            {% for entry in group.table %}
+              <div class="wc-table-row">
+                <span class="description wc-col-team">{{ entry.team.tla }}</span>
+                <span class="description wc-col-stat">{{ entry.won }}</span>
+                <span class="description wc-col-stat">{{ entry.draw }}</span>
+                <span class="description wc-col-stat">{{ entry.lost }}</span>
+                <span class="description wc-col-pts">{{ entry.points }}</span>
+              </div>
+            {% endfor %}
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+{% endtemplate %}
+
+{% template wc_title_bar %}
+  <div class="title_bar">
+    <span class="title">{{ title_text | default: "World Cup 2026" }}</span>
+  </div>
+{% endtemplate %}
