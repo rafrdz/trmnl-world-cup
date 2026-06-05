@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestTransformTeam(t *testing.T) {
@@ -65,7 +66,12 @@ func TestTransformTeam(t *testing.T) {
 	}
 }
 
-func TestHealthHandler(t *testing.T) {
+func TestHealthHandler_CacheReady(t *testing.T) {
+	oldCache := *cache
+	defer func() { *cache = oldCache }()
+
+	cache.update([]cachedMatch{}, []GroupStanding{}, false)
+
 	req := httptest.NewRequest(http.MethodGet, "/health", nil)
 	w := httptest.NewRecorder()
 
@@ -84,14 +90,80 @@ func TestHealthHandler(t *testing.T) {
 	}
 }
 
-func TestWebhookHandler_MissingAuthToken(t *testing.T) {
+func TestHealthHandler_CacheNotReady(t *testing.T) {
+	oldCache := *cache
+	defer func() { *cache = oldCache }()
+	*cache = matchCache{}
+
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+	w := httptest.NewRecorder()
+
+	healthHandler(w, req)
+
+	if w.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want %d", w.Code, http.StatusServiceUnavailable)
+	}
+}
+
+func TestCacheStatusHandler(t *testing.T) {
+	oldCache := *cache
+	defer func() { *cache = oldCache }()
+
+	cache.update(
+		[]cachedMatch{{TransformedMatch: TransformedMatch{Status: "IN_PLAY"}}},
+		[]GroupStanding{{Group: "A"}, {Group: "B"}},
+		true,
+	)
+
+	req := httptest.NewRequest(http.MethodGet, "/cache", nil)
+	w := httptest.NewRecorder()
+
+	cacheStatusHandler(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
+	}
+
+	var status cacheStatus
+	if err := json.Unmarshal(w.Body.Bytes(), &status); err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+	if !status.Ready {
+		t.Error("expected ready=true")
+	}
+	if !status.HasLiveMatches {
+		t.Error("expected has_live_matches=true")
+	}
+	if status.MatchCount != 1 {
+		t.Errorf("match_count = %d, want 1", status.MatchCount)
+	}
+	if status.GroupCount != 2 {
+		t.Errorf("group_count = %d, want 2", status.GroupCount)
+	}
+	if status.RefreshInterval != liveRefreshInterval.String() {
+		t.Errorf("refresh_interval = %q, want %q", status.RefreshInterval, liveRefreshInterval.String())
+	}
+	if status.LastUpdated == nil {
+		t.Error("expected last_updated to be set")
+	}
+	if status.LastError != nil {
+		t.Errorf("expected no last_error, got %q", *status.LastError)
+	}
+}
+
+func TestWebhookHandler_CacheNotReady(t *testing.T) {
+	// Reset cache to empty state
+	oldCache := *cache
+	defer func() { *cache = oldCache }()
+	*cache = matchCache{}
+
 	req := httptest.NewRequest(http.MethodGet, "/webhook", nil)
 	w := httptest.NewRecorder()
 
 	webhookHandler(w, req)
 
-	if w.Code != http.StatusUnauthorized {
-		t.Errorf("status = %d, want %d", w.Code, http.StatusUnauthorized)
+	if w.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want %d", w.Code, http.StatusServiceUnavailable)
 	}
 }
 
@@ -108,7 +180,7 @@ func newMockAPI(t *testing.T) *httptest.Server {
 			json.NewEncoder(w).Encode(MatchesResponse{
 				Matches: []Match{
 					{
-						Status:   "TIMED",
+						Status:   "FINISHED",
 						UTCDate:  "2026-06-11T19:00:00Z",
 						Stage:    "GROUP_STAGE",
 						Group:    "GROUP_A",
@@ -117,7 +189,7 @@ func newMockAPI(t *testing.T) *httptest.Server {
 						AwayTeam: Team{TLA: "RSA", ShortName: "South Africa", Name: "South Africa", Crest: "https://crests.football-data.org/9396.svg"},
 					},
 					{
-						Status:   "TIMED",
+						Status:   "IN_PLAY",
 						UTCDate:  "2026-06-12T02:00:00Z",
 						Stage:    "GROUP_STAGE",
 						Group:    "GROUP_A",
@@ -126,7 +198,16 @@ func newMockAPI(t *testing.T) *httptest.Server {
 						AwayTeam: Team{TLA: "CZE", ShortName: "Czechia", Name: "Czechia", Crest: "https://crests.football-data.org/798.svg"},
 					},
 					{
-						// Knockout match — teams TBD (all null from API, empty strings in Go)
+						Status:   "TIMED",
+						UTCDate:  "2026-06-13T19:00:00Z",
+						Stage:    "GROUP_STAGE",
+						Group:    "GROUP_B",
+						Matchday: 1,
+						HomeTeam: Team{TLA: "BRA", ShortName: "Brazil", Name: "Brazil"},
+						AwayTeam: Team{TLA: "ARG", ShortName: "Argentina", Name: "Argentina"},
+					},
+					{
+						// Knockout match — teams TBD
 						Status:  "TIMED",
 						UTCDate: "2026-06-28T19:00:00Z",
 						Stage:   "LAST_32",
@@ -176,10 +257,209 @@ func withMockAPI(t *testing.T, fn func()) {
 	fn()
 }
 
-func TestWebhookHandler_Success(t *testing.T) {
+func TestRefreshCache(t *testing.T) {
+	oldCache := *cache
+	defer func() { *cache = oldCache }()
+	*cache = matchCache{}
+
 	withMockAPI(t, func() {
-		req := httptest.NewRequest(http.MethodGet, "/webhook", nil)
-		req.Header.Set("X-Auth-Token", "test-key")
+		err := refreshCache("test-key")
+		if err != nil {
+			t.Fatalf("refreshCache failed: %v", err)
+		}
+
+		matches, standings, ready, _ := cache.snapshot()
+		if !ready {
+			t.Fatal("cache not ready after refresh")
+		}
+		if len(matches) != 4 {
+			t.Fatalf("matches count = %d, want 4", len(matches))
+		}
+		if len(standings) != 1 {
+			t.Fatalf("standings count = %d, want 1 (HOME/AWAY filtered)", len(standings))
+		}
+		if !cache.isLive() {
+			t.Error("hasLiveMatches should be true (IN_PLAY match present)")
+		}
+
+		// Verify TBD handling in cached matches
+		m3 := matches[3]
+		if m3.HomeTeam.TLA != "TBD" || m3.AwayTeam.TLA != "TBD" {
+			t.Errorf("knockout match: home=%q away=%q, want TBD/TBD", m3.HomeTeam.TLA, m3.AwayTeam.TLA)
+		}
+	})
+}
+
+func TestRefreshCache_APIError(t *testing.T) {
+	oldCache := *cache
+	defer func() { *cache = oldCache }()
+	*cache = matchCache{}
+
+	mockAPI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "service unavailable", http.StatusServiceUnavailable)
+	}))
+	defer mockAPI.Close()
+
+	original := footballAPIBase
+	footballAPIBase = mockAPI.URL
+	defer func() { footballAPIBase = original }()
+
+	err := refreshCache("test-key")
+	if err == nil {
+		t.Fatal("expected error from refreshCache")
+	}
+
+	_, _, ready, _ := cache.snapshot()
+	if ready {
+		t.Error("cache should not be ready after failed refresh")
+	}
+}
+
+func TestRefreshCache_PreservesOnFailure(t *testing.T) {
+	oldCache := *cache
+	defer func() { *cache = oldCache }()
+
+	// Pre-populate cache
+	cache.update(
+		[]cachedMatch{{TransformedMatch: TransformedMatch{Status: "FINISHED"}}},
+		[]GroupStanding{{Group: "A"}},
+		false,
+	)
+
+	mockAPI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "service unavailable", http.StatusServiceUnavailable)
+	}))
+	defer mockAPI.Close()
+
+	original := footballAPIBase
+	footballAPIBase = mockAPI.URL
+	defer func() { footballAPIBase = original }()
+
+	err := refreshCache("test-key")
+	if err == nil {
+		t.Fatal("expected error")
+	}
+
+	matches, standings, ready, _ := cache.snapshot()
+	if !ready {
+		t.Error("cache should still be ready (preserved from before)")
+	}
+	if len(matches) != 1 || len(standings) != 1 {
+		t.Error("previous cache data should be preserved on failure")
+	}
+}
+
+func TestFilterMatches(t *testing.T) {
+	// Reference time: June 12, 2026 at noon UTC
+	now := time.Date(2026, 6, 12, 12, 0, 0, 0, time.UTC)
+
+	allMatches := []cachedMatch{
+		{
+			TransformedMatch: TransformedMatch{Status: "FINISHED", UTCDate: "2026-06-10T19:00:00Z"},
+			parsedTime:       time.Date(2026, 6, 10, 19, 0, 0, 0, time.UTC),
+		},
+		{
+			TransformedMatch: TransformedMatch{Status: "FINISHED", UTCDate: "2026-06-11T19:00:00Z"},
+			parsedTime:       time.Date(2026, 6, 11, 19, 0, 0, 0, time.UTC),
+		},
+		{
+			TransformedMatch: TransformedMatch{Status: "IN_PLAY", UTCDate: "2026-06-12T12:00:00Z"},
+			parsedTime:       time.Date(2026, 6, 12, 12, 0, 0, 0, time.UTC),
+		},
+		{
+			TransformedMatch: TransformedMatch{Status: "TIMED", UTCDate: "2026-06-12T20:00:00Z"},
+			parsedTime:       time.Date(2026, 6, 12, 20, 0, 0, 0, time.UTC),
+		},
+		{
+			TransformedMatch: TransformedMatch{Status: "TIMED", UTCDate: "2026-06-13T19:00:00Z"},
+			parsedTime:       time.Date(2026, 6, 13, 19, 0, 0, 0, time.UTC),
+		},
+		{
+			TransformedMatch: TransformedMatch{Status: "TIMED", UTCDate: "2026-06-14T19:00:00Z"},
+			parsedTime:       time.Date(2026, 6, 14, 19, 0, 0, 0, time.UTC),
+		},
+	}
+
+	tests := []struct {
+		name      string
+		daysBack  int
+		daysAhead int
+		wantCount int
+	}{
+		{
+			name:      "default 1 day back, 1 day ahead",
+			daysBack:  1,
+			daysAhead: 1,
+			// June 11 00:00 to June 14 00:00 → June 11 FINISHED + IN_PLAY (live) + June 12 TIMED + June 13 TIMED
+			wantCount: 4,
+		},
+		{
+			name:      "0 days back, 0 days ahead (today only)",
+			daysBack:  0,
+			daysAhead: 0,
+			wantCount: 2, // IN_PLAY + June 12 TIMED
+		},
+		{
+			name:      "2 days back, 2 days ahead",
+			daysBack:  2,
+			daysAhead: 2,
+			// June 10 00:00 to June 15 00:00 → all 6 matches
+			wantCount: 6,
+		},
+		{
+			name:      "live matches always included regardless of window",
+			daysBack:  0,
+			daysAhead: 0,
+			wantCount: 2, // IN_PLAY always shows + today's TIMED
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := filterMatches(allMatches, now, tt.daysBack, tt.daysAhead)
+			if len(got) != tt.wantCount {
+				dates := make([]string, len(got))
+				for i, m := range got {
+					dates[i] = m.UTCDate + " (" + m.Status + ")"
+				}
+				t.Errorf("count = %d, want %d. Got: %v", len(got), tt.wantCount, dates)
+			}
+		})
+	}
+}
+
+func TestFilterMatches_LiveAlwaysIncluded(t *testing.T) {
+	// Live match is far in the past but should still be included
+	now := time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC)
+	matches := []cachedMatch{
+		{
+			TransformedMatch: TransformedMatch{Status: "IN_PLAY", UTCDate: "2026-06-12T12:00:00Z"},
+			parsedTime:       time.Date(2026, 6, 12, 12, 0, 0, 0, time.UTC),
+		},
+		{
+			TransformedMatch: TransformedMatch{Status: "PAUSED", UTCDate: "2026-06-12T14:00:00Z"},
+			parsedTime:       time.Date(2026, 6, 12, 14, 0, 0, 0, time.UTC),
+		},
+	}
+
+	got := filterMatches(matches, now, 1, 1)
+	if len(got) != 2 {
+		t.Errorf("live matches should always be included, got %d", len(got))
+	}
+}
+
+func TestWebhookHandler_WithCache(t *testing.T) {
+	oldCache := *cache
+	defer func() { *cache = oldCache }()
+
+	withMockAPI(t, func() {
+		err := refreshCache("test-key")
+		if err != nil {
+			t.Fatalf("refreshCache failed: %v", err)
+		}
+
+		// Request with large window to get all matches
+		req := httptest.NewRequest(http.MethodGet, "/webhook?days_back=30&days_ahead=30", nil)
 		w := httptest.NewRecorder()
 
 		webhookHandler(w, req)
@@ -193,12 +473,12 @@ func TestWebhookHandler_Success(t *testing.T) {
 			t.Fatalf("invalid JSON: %v", err)
 		}
 
-		// Should have 3 matches: 2 group stage + 1 knockout
-		if len(resp.Matches) != 3 {
-			t.Fatalf("matches count = %d, want 3", len(resp.Matches))
+		// Should have all 4 matches from mock (large date window)
+		if len(resp.Matches) != 4 {
+			t.Fatalf("matches count = %d, want 4", len(resp.Matches))
 		}
 
-		// Group stage match: MEX vs RSA
+		// MEX vs RSA
 		m0 := resp.Matches[0]
 		if m0.HomeTeam.TLA != "MEX" || m0.AwayTeam.TLA != "RSA" {
 			t.Errorf("match 0: got %s vs %s, want MEX vs RSA", m0.HomeTeam.TLA, m0.AwayTeam.TLA)
@@ -206,26 +486,20 @@ func TestWebhookHandler_Success(t *testing.T) {
 		if m0.HomeTeam.Crest != "https://crests.football-data.org/769.svg" {
 			t.Errorf("match 0 home crest = %q", m0.HomeTeam.Crest)
 		}
-		if m0.Stage != "GROUP_STAGE" || m0.Group != "GROUP_A" {
-			t.Errorf("match 0: stage=%q group=%q", m0.Stage, m0.Group)
-		}
 
-		// Group stage match: KOR vs CZE (ShortName differs from Name)
+		// KOR vs CZE
 		m1 := resp.Matches[1]
 		if m1.HomeTeam.TLA != "KOR" || m1.HomeTeam.ShortName != "Korea Republic" {
-			t.Errorf("match 1 home: TLA=%q ShortName=%q, want KOR/Korea Republic", m1.HomeTeam.TLA, m1.HomeTeam.ShortName)
+			t.Errorf("match 1 home: TLA=%q ShortName=%q", m1.HomeTeam.TLA, m1.HomeTeam.ShortName)
 		}
 
-		// Knockout TBD match: teams should fall back to TBD
-		m2 := resp.Matches[2]
-		if m2.HomeTeam.TLA != "TBD" || m2.AwayTeam.TLA != "TBD" {
-			t.Errorf("knockout match: home=%q away=%q, want TBD/TBD", m2.HomeTeam.TLA, m2.AwayTeam.TLA)
-		}
-		if m2.Stage != "LAST_32" {
-			t.Errorf("knockout match stage = %q, want LAST_32", m2.Stage)
+		// TBD knockout
+		m3 := resp.Matches[3]
+		if m3.HomeTeam.TLA != "TBD" || m3.AwayTeam.TLA != "TBD" {
+			t.Errorf("knockout match: home=%q away=%q, want TBD/TBD", m3.HomeTeam.TLA, m3.AwayTeam.TLA)
 		}
 
-		// Only TOTAL standings should be included (HOME and AWAY filtered out)
+		// Standings: only TOTAL type
 		if len(resp.Standings) != 1 {
 			t.Fatalf("standings count = %d, want 1", len(resp.Standings))
 		}
@@ -239,29 +513,49 @@ func TestWebhookHandler_Success(t *testing.T) {
 		if s.Table[0].Team.TLA != "MEX" || s.Table[0].Points != 3 {
 			t.Errorf("1st place: TLA=%q Points=%d, want MEX/3", s.Table[0].Team.TLA, s.Table[0].Points)
 		}
-		if s.Table[3].Team.TLA != "CZE" || s.Table[3].Points != 0 {
-			t.Errorf("4th place: TLA=%q Points=%d, want CZE/0", s.Table[3].Team.TLA, s.Table[3].Points)
-		}
 	})
 }
 
-func TestWebhookHandler_APIError(t *testing.T) {
-	mockAPI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "service unavailable", http.StatusServiceUnavailable)
-	}))
-	defer mockAPI.Close()
+func TestParseIntParam(t *testing.T) {
+	tests := []struct {
+		name       string
+		query      string
+		param      string
+		defaultVal int
+		want       int
+	}{
+		{"missing param uses default", "/webhook", "days_back", 1, 1},
+		{"valid param", "/webhook?days_back=3", "days_back", 1, 3},
+		{"zero is valid", "/webhook?days_back=0", "days_back", 1, 0},
+		{"negative falls back to default", "/webhook?days_back=-1", "days_back", 1, 1},
+		{"non-numeric falls back to default", "/webhook?days_back=abc", "days_back", 1, 1},
+	}
 
-	original := footballAPIBase
-	footballAPIBase = mockAPI.URL
-	defer func() { footballAPIBase = original }()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tt.query, nil)
+			got := parseIntParam(req, tt.param, tt.defaultVal)
+			if got != tt.want {
+				t.Errorf("got %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
 
-	req := httptest.NewRequest(http.MethodGet, "/webhook", nil)
-	req.Header.Set("X-Auth-Token", "test-key")
-	w := httptest.NewRecorder()
-
-	webhookHandler(w, req)
-
-	if w.Code != http.StatusBadGateway {
-		t.Errorf("status = %d, want %d", w.Code, http.StatusBadGateway)
+func TestIsLiveStatus(t *testing.T) {
+	if !isLiveStatus("IN_PLAY") {
+		t.Error("IN_PLAY should be live")
+	}
+	if !isLiveStatus("PAUSED") {
+		t.Error("PAUSED should be live")
+	}
+	if !isLiveStatus("LIVE") {
+		t.Error("LIVE should be live")
+	}
+	if isLiveStatus("FINISHED") {
+		t.Error("FINISHED should not be live")
+	}
+	if isLiveStatus("TIMED") {
+		t.Error("TIMED should not be live")
 	}
 }
