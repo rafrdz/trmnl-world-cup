@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 	"sync"
 	"time"
 
@@ -14,7 +15,14 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
-var footballAPIBase = "https://api.football-data.org/v4"
+var (
+	footballAPIBase = "https://api.football-data.org/v4"
+
+	httpClient = &http.Client{Timeout: 30 * time.Second}
+
+	defaultRefreshInterval = 15 * time.Minute
+	liveRefreshInterval    = 5 * time.Minute
+)
 
 // Prometheus metrics
 var (
@@ -130,6 +138,13 @@ type TransformedMatch struct {
 	Score    Score           `json:"score"`
 }
 
+// cachedMatch stores a transformed match along with its pre-parsed UTC time
+// to avoid re-parsing on every webhook request.
+type cachedMatch struct {
+	TransformedMatch
+	parsedTime time.Time
+}
+
 type TableEntry struct {
 	Position int             `json:"position"`
 	Team     TransformedTeam `json:"team"`
@@ -151,6 +166,91 @@ type WebhookResponse struct {
 	Standings []GroupStanding    `json:"standings"`
 }
 
+// matchCache holds pre-fetched and transformed competition data.
+type matchCache struct {
+	mu             sync.RWMutex
+	matches        []cachedMatch
+	standings      []GroupStanding
+	hasLiveMatches bool
+	ready          bool
+	lastUpdated    time.Time
+	lastError      error
+}
+
+func (c *matchCache) snapshot() ([]cachedMatch, []GroupStanding, bool, error) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if !c.ready {
+		return nil, nil, false, c.lastError
+	}
+	return c.matches, c.standings, true, nil
+}
+
+func (c *matchCache) update(matches []cachedMatch, standings []GroupStanding, hasLive bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.matches = matches
+	c.standings = standings
+	c.hasLiveMatches = hasLive
+	c.ready = true
+	c.lastUpdated = time.Now()
+	c.lastError = nil
+}
+
+func (c *matchCache) setError(err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.lastError = err
+}
+
+func (c *matchCache) isLive() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.hasLiveMatches
+}
+
+func (c *matchCache) isReady() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.ready
+}
+
+func (c *matchCache) status() cacheStatus {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	s := cacheStatus{
+		Ready:          c.ready,
+		HasLiveMatches: c.hasLiveMatches,
+		MatchCount:     len(c.matches),
+		GroupCount:     len(c.standings),
+	}
+	if !c.lastUpdated.IsZero() {
+		s.LastUpdated = &c.lastUpdated
+	}
+	if c.lastError != nil {
+		errStr := c.lastError.Error()
+		s.LastError = &errStr
+	}
+	if c.hasLiveMatches {
+		s.RefreshInterval = liveRefreshInterval.String()
+	} else {
+		s.RefreshInterval = defaultRefreshInterval.String()
+	}
+	return s
+}
+
+type cacheStatus struct {
+	Ready           bool       `json:"ready"`
+	LastUpdated     *time.Time `json:"last_updated,omitempty"`
+	LastError       *string    `json:"last_error,omitempty"`
+	HasLiveMatches  bool       `json:"has_live_matches"`
+	RefreshInterval string     `json:"refresh_interval"`
+	MatchCount      int        `json:"match_count"`
+	GroupCount      int        `json:"group_count"`
+}
+
+var cache = &matchCache{}
+
 func fetchFootballData(endpoint, apiKey string) ([]byte, error) {
 	start := time.Now()
 	req, err := http.NewRequest("GET", footballAPIBase+endpoint, nil)
@@ -159,8 +259,9 @@ func fetchFootballData(endpoint, apiKey string) ([]byte, error) {
 	}
 	req.Header.Set("X-Auth-Token", apiKey)
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	duration := time.Since(start).Seconds()
+
 	if err != nil {
 		apiRequestsTotal.WithLabelValues(endpoint, "error").Inc()
 		apiDuration.WithLabelValues(endpoint).Observe(duration)
@@ -201,88 +302,34 @@ func transformTeam(t Team) TransformedTeam {
 	}
 }
 
-func webhookHandler(w http.ResponseWriter, r *http.Request) {
-	start := time.Now()
-
-	apiKey := r.Header.Get("X-Auth-Token")
-	if apiKey == "" {
-		webhookRequestsTotal.WithLabelValues("401").Inc()
-		webhookDuration.Observe(time.Since(start).Seconds())
-		http.Error(w, `{"error":"Missing X-Auth-Token header"}`, http.StatusUnauthorized)
-		return
-	}
-
-	var (
-		matchesBody   []byte
-		standingsBody []byte
-		matchesErr    error
-		standingsErr  error
-		wg            sync.WaitGroup
-	)
-
-	now := time.Now().UTC()
-	dateFrom := now.AddDate(0, 0, -1).Format("2006-01-02")
-	dateTo := now.AddDate(0, 0, 1).Format("2006-01-02")
-	matchesEndpoint := fmt.Sprintf("/competitions/WC/matches?dateFrom=%s&dateTo=%s", dateFrom, dateTo)
-
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		matchesBody, matchesErr = fetchFootballData(matchesEndpoint, apiKey)
-	}()
-	go func() {
-		defer wg.Done()
-		standingsBody, standingsErr = fetchFootballData("/competitions/WC/standings", apiKey)
-	}()
-	wg.Wait()
-
-	if matchesErr != nil {
-		webhookRequestsTotal.WithLabelValues("502").Inc()
-		webhookDuration.Observe(time.Since(start).Seconds())
-		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, matchesErr.Error()), http.StatusBadGateway)
-		return
-	}
-	if standingsErr != nil {
-		webhookRequestsTotal.WithLabelValues("502").Inc()
-		webhookDuration.Observe(time.Since(start).Seconds())
-		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, standingsErr.Error()), http.StatusBadGateway)
-		return
-	}
-
-	var matchesResp MatchesResponse
-	if err := json.Unmarshal(matchesBody, &matchesResp); err != nil {
-		webhookRequestsTotal.WithLabelValues("500").Inc()
-		webhookDuration.Observe(time.Since(start).Seconds())
-		http.Error(w, `{"error":"Failed to parse matches"}`, http.StatusInternalServerError)
-		return
-	}
-
-	var standingsResp StandingsResponse
-	if err := json.Unmarshal(standingsBody, &standingsResp); err != nil {
-		webhookRequestsTotal.WithLabelValues("500").Inc()
-		webhookDuration.Observe(time.Since(start).Seconds())
-		http.Error(w, `{"error":"Failed to parse standings"}`, http.StatusInternalServerError)
-		return
-	}
-
-	// Transform matches
-	matches := make([]TransformedMatch, 0, len(matchesResp.Matches))
-	for _, m := range matchesResp.Matches {
-		matches = append(matches, TransformedMatch{
-			Status:   m.Status,
-			UTCDate:  m.UTCDate,
-			Stage:    m.Stage,
-			Group:    m.Group,
-			Matchday: m.Matchday,
-			HomeTeam: transformTeam(m.HomeTeam),
-			AwayTeam: transformTeam(m.AwayTeam),
-			Score:    m.Score,
+func transformMatches(apiMatches []Match) ([]cachedMatch, bool) {
+	matches := make([]cachedMatch, 0, len(apiMatches))
+	hasLive := false
+	for _, m := range apiMatches {
+		parsed, _ := time.Parse(time.RFC3339, m.UTCDate)
+		if isLiveStatus(m.Status) {
+			hasLive = true
+		}
+		matches = append(matches, cachedMatch{
+			TransformedMatch: TransformedMatch{
+				Status:   m.Status,
+				UTCDate:  m.UTCDate,
+				Stage:    m.Stage,
+				Group:    m.Group,
+				Matchday: m.Matchday,
+				HomeTeam: transformTeam(m.HomeTeam),
+				AwayTeam: transformTeam(m.AwayTeam),
+				Score:    m.Score,
+			},
+			parsedTime: parsed,
 		})
 	}
+	return matches, hasLive
+}
 
-	// Transform standings (only TOTAL type)
+func transformStandings(apiStandings []Standing) []GroupStanding {
 	standings := make([]GroupStanding, 0)
-	for _, s := range standingsResp.Standings {
+	for _, s := range apiStandings {
 		if s.Type != "TOTAL" {
 			continue
 		}
@@ -304,9 +351,128 @@ func webhookHandler(w http.ResponseWriter, r *http.Request) {
 			Table: table,
 		})
 	}
+	return standings
+}
+
+func isLiveStatus(status string) bool {
+	return status == "IN_PLAY" || status == "PAUSED" || status == "LIVE"
+}
+
+// filterMatches returns matches within the date window plus any live matches.
+// daysBack/daysAhead define calendar-day boundaries relative to now (truncated to midnight UTC).
+func filterMatches(matches []cachedMatch, now time.Time, daysBack, daysAhead int) []TransformedMatch {
+	midnight := now.UTC().Truncate(24 * time.Hour)
+	from := midnight.AddDate(0, 0, -daysBack)
+	to := midnight.AddDate(0, 0, daysAhead+1) // +1 to include the full "ahead" day
+
+	filtered := make([]TransformedMatch, 0)
+	for _, m := range matches {
+		if isLiveStatus(m.Status) {
+			filtered = append(filtered, m.TransformedMatch)
+			continue
+		}
+		if !m.parsedTime.Before(from) && m.parsedTime.Before(to) {
+			filtered = append(filtered, m.TransformedMatch)
+		}
+	}
+	return filtered
+}
+
+// refreshCache fetches all competition data and atomically updates the cache.
+// On failure, the previous cache is preserved.
+func refreshCache(apiKey string) error {
+	var (
+		matchesBody   []byte
+		standingsBody []byte
+		matchesErr    error
+		standingsErr  error
+		wg            sync.WaitGroup
+	)
+
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		matchesBody, matchesErr = fetchFootballData("/competitions/WC/matches", apiKey)
+	}()
+	go func() {
+		defer wg.Done()
+		standingsBody, standingsErr = fetchFootballData("/competitions/WC/standings", apiKey)
+	}()
+	wg.Wait()
+
+	if matchesErr != nil {
+		return fmt.Errorf("fetching matches: %w", matchesErr)
+	}
+	if standingsErr != nil {
+		return fmt.Errorf("fetching standings: %w", standingsErr)
+	}
+
+	var matchesResp MatchesResponse
+	if err := json.Unmarshal(matchesBody, &matchesResp); err != nil {
+		return fmt.Errorf("parsing matches: %w", err)
+	}
+
+	var standingsResp StandingsResponse
+	if err := json.Unmarshal(standingsBody, &standingsResp); err != nil {
+		return fmt.Errorf("parsing standings: %w", err)
+	}
+
+	matches, hasLive := transformMatches(matchesResp.Matches)
+	standings := transformStandings(standingsResp.Standings)
+	cache.update(matches, standings, hasLive)
+
+	log.Printf("Cache refreshed: %d matches, %d groups, live=%v", len(matches), len(standings), hasLive)
+	return nil
+}
+
+// startCacheRefresh runs a background loop that refreshes the cache.
+// It uses a shorter interval when live matches are detected.
+func startCacheRefresh(apiKey string) {
+	// Initial fetch
+	if err := refreshCache(apiKey); err != nil {
+		log.Printf("Initial cache refresh failed: %v", err)
+		cache.setError(err)
+	}
+
+	go func() {
+		for {
+			interval := defaultRefreshInterval
+			if cache.isLive() {
+				interval = liveRefreshInterval
+			}
+
+			time.Sleep(interval)
+
+			if err := refreshCache(apiKey); err != nil {
+				log.Printf("Cache refresh failed: %v", err)
+				cache.setError(err)
+			}
+		}
+	}()
+}
+
+func webhookHandler(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+
+	matches, standings, ready, lastErr := cache.snapshot()
+	if !ready {
+		msg := "Cache not yet populated"
+		if lastErr != nil {
+			msg = fmt.Sprintf("Cache unavailable: %v", lastErr)
+		}
+		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, msg), http.StatusServiceUnavailable)
+		webhookRequestsTotal.WithLabelValues("503").Inc()
+		webhookDuration.Observe(time.Since(start).Seconds())
+		return
+	}
+
+	daysBack := parseIntParam(r, "days_back", 1)
+	daysAhead := parseIntParam(r, "days_ahead", 1)
+
+	filtered := filterMatches(matches, time.Now(), daysBack, daysAhead)
 
 	resp := WebhookResponse{
-		Matches:   matches,
+		Matches:   filtered,
 		Standings: standings,
 	}
 
@@ -317,20 +483,50 @@ func webhookHandler(w http.ResponseWriter, r *http.Request) {
 	webhookDuration.Observe(time.Since(start).Seconds())
 }
 
+func parseIntParam(r *http.Request, name string, defaultVal int) int {
+	val := r.URL.Query().Get(name)
+	if val == "" {
+		return defaultVal
+	}
+	n, err := strconv.Atoi(val)
+	if err != nil || n < 0 {
+		return defaultVal
+	}
+	return n
+}
+
 func healthHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
+	if !cache.isReady() {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		w.Write([]byte(`{"status":"unavailable","reason":"cache not ready"}`))
+		return
+	}
 	w.Write([]byte(`{"status":"ok"}`))
 }
 
+func cacheStatusHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(cache.status())
+}
+
 func main() {
+	apiKey := os.Getenv("FOOTBALL_DATA_API_KEY")
+	if apiKey == "" {
+		log.Fatal("FOOTBALL_DATA_API_KEY environment variable is required")
+	}
+
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "3000"
 	}
 
+	startCacheRefresh(apiKey)
+
 	http.HandleFunc("/webhook", webhookHandler)
 	http.HandleFunc("/health", healthHandler)
 	http.Handle("/metrics", promhttp.Handler())
+	http.HandleFunc("/cache", cacheStatusHandler)
 
 	log.Printf("TRMNL World Cup webhook server running on port %s", port)
 	log.Fatal(http.ListenAndServe(":"+port, nil))

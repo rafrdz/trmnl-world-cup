@@ -2,8 +2,7 @@
 strategy: webhook
 no_screen_padding: 'no'
 dark_mode: 'no'
-webhook_url: "{{ webhook_url }}/webhook"
-webhook_headers: "X-Auth-Token={{ api_key }}"
+webhook_url: "{{ webhook_url }}/webhook?days_back={{ days_back }}&days_ahead={{ days_ahead }}"
 name: World Cup 2026
 refresh_interval: 15
 custom_fields:
@@ -16,10 +15,15 @@ custom_fields:
   - keyname: webhook_url
     name: Webhook URL
     field_type: text
-    description: "The URL of your webhook server (e.g. https://your-server.com)"
+    description: "The URL of the webhook server (e.g. https://your-server.com)"
     placeholder: "https://your-server.com"
-  - keyname: api_key
-    name: API Key
-    field_type: password
-    description: "Your football-data.org API key. Get a free one at https://www.football-data.org/client/register"
-    placeholder: "your-api-key-here"
+  - keyname: days_back
+    name: Days Back (Results)
+    field_type: number
+    description: "How many days of past results to show (default: 1)"
+    placeholder: "1"
+  - keyname: days_ahead
+    name: Days Ahead (Upcoming)
+    field_type: number
+    description: "How many days of upcoming matches to show (default: 1)"
+    placeholder: "1"
