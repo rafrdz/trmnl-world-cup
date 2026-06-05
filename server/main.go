@@ -10,6 +10,9 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 var (
@@ -20,6 +23,46 @@ var (
 	defaultRefreshInterval = 15 * time.Minute
 	liveRefreshInterval    = 5 * time.Minute
 )
+
+// Prometheus metrics
+var (
+	webhookRequestsTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "webhook_requests_total",
+			Help: "Total number of webhook requests",
+		},
+		[]string{"status"},
+	)
+	webhookDuration = prometheus.NewHistogram(
+		prometheus.HistogramOpts{
+			Name:    "webhook_duration_seconds",
+			Help:    "Total webhook request duration",
+			Buckets: prometheus.DefBuckets,
+		},
+	)
+	apiRequestsTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "api_requests_total",
+			Help: "Total requests to football-data.org",
+		},
+		[]string{"endpoint", "status"},
+	)
+	apiDuration = prometheus.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Name:    "api_duration_seconds",
+			Help:    "Duration of football-data.org API calls",
+			Buckets: prometheus.DefBuckets,
+		},
+		[]string{"endpoint"},
+	)
+)
+
+func init() {
+	prometheus.MustRegister(webhookRequestsTotal)
+	prometheus.MustRegister(webhookDuration)
+	prometheus.MustRegister(apiRequestsTotal)
+	prometheus.MustRegister(apiDuration)
+}
 
 // API response types
 
@@ -209,6 +252,7 @@ type cacheStatus struct {
 var cache = &matchCache{}
 
 func fetchFootballData(endpoint, apiKey string) ([]byte, error) {
+	start := time.Now()
 	req, err := http.NewRequest("GET", footballAPIBase+endpoint, nil)
 	if err != nil {
 		return nil, err
@@ -216,10 +260,18 @@ func fetchFootballData(endpoint, apiKey string) ([]byte, error) {
 	req.Header.Set("X-Auth-Token", apiKey)
 
 	resp, err := httpClient.Do(req)
+	duration := time.Since(start).Seconds()
+
 	if err != nil {
+		apiRequestsTotal.WithLabelValues(endpoint, "error").Inc()
+		apiDuration.WithLabelValues(endpoint).Observe(duration)
 		return nil, err
 	}
 	defer resp.Body.Close()
+
+	statusLabel := fmt.Sprintf("%d", resp.StatusCode)
+	apiRequestsTotal.WithLabelValues(endpoint, statusLabel).Inc()
+	apiDuration.WithLabelValues(endpoint).Observe(duration)
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("API error %d: %s", resp.StatusCode, resp.Status)
@@ -400,6 +452,8 @@ func startCacheRefresh(apiKey string) {
 }
 
 func webhookHandler(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+
 	matches, standings, ready, lastErr := cache.snapshot()
 	if !ready {
 		msg := "Cache not yet populated"
@@ -407,6 +461,8 @@ func webhookHandler(w http.ResponseWriter, r *http.Request) {
 			msg = fmt.Sprintf("Cache unavailable: %v", lastErr)
 		}
 		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, msg), http.StatusServiceUnavailable)
+		webhookRequestsTotal.WithLabelValues("503").Inc()
+		webhookDuration.Observe(time.Since(start).Seconds())
 		return
 	}
 
@@ -422,6 +478,9 @@ func webhookHandler(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)
+
+	webhookRequestsTotal.WithLabelValues("200").Inc()
+	webhookDuration.Observe(time.Since(start).Seconds())
 }
 
 func parseIntParam(r *http.Request, name string, defaultVal int) int {
@@ -466,6 +525,7 @@ func main() {
 
 	http.HandleFunc("/webhook", webhookHandler)
 	http.HandleFunc("/health", healthHandler)
+	http.Handle("/metrics", promhttp.Handler())
 	http.HandleFunc("/cache", cacheStatusHandler)
 
 	log.Printf("TRMNL World Cup webhook server running on port %s", port)
