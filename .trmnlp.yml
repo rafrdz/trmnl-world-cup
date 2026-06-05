@@ -544,5 +544,6 @@ variables:
           points: 0
 
 custom_fields:
-  api_key: "{{ env.FOOTBALL_DATA_API_KEY }}"
+  days_back: 1
+  days_ahead: 1
   webhook_url: "http://localhost:3000"
