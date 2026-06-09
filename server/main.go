@@ -26,17 +26,17 @@ var (
 
 // Prometheus metrics
 var (
-	webhookRequestsTotal = prometheus.NewCounterVec(
+	dataRequestsTotal = prometheus.NewCounterVec(
 		prometheus.CounterOpts{
-			Name: "webhook_requests_total",
-			Help: "Total number of webhook requests",
+			Name: "data_requests_total",
+			Help: "Total number of data requests",
 		},
 		[]string{"status"},
 	)
-	webhookDuration = prometheus.NewHistogram(
+	dataDuration = prometheus.NewHistogram(
 		prometheus.HistogramOpts{
-			Name:    "webhook_duration_seconds",
-			Help:    "Total webhook request duration",
+			Name:    "data_duration_seconds",
+			Help:    "Total data request duration",
 			Buckets: prometheus.DefBuckets,
 		},
 	)
@@ -58,8 +58,8 @@ var (
 )
 
 func init() {
-	prometheus.MustRegister(webhookRequestsTotal)
-	prometheus.MustRegister(webhookDuration)
+	prometheus.MustRegister(dataRequestsTotal)
+	prometheus.MustRegister(dataDuration)
 	prometheus.MustRegister(apiRequestsTotal)
 	prometheus.MustRegister(apiDuration)
 }
@@ -139,7 +139,7 @@ type TransformedMatch struct {
 }
 
 // cachedMatch stores a transformed match along with its pre-parsed UTC time
-// to avoid re-parsing on every webhook request.
+// to avoid re-parsing on every data request.
 type cachedMatch struct {
 	TransformedMatch
 	parsedTime time.Time
@@ -161,7 +161,7 @@ type GroupStanding struct {
 	Table []TableEntry `json:"table"`
 }
 
-type WebhookResponse struct {
+type DataResponse struct {
 	Matches   []TransformedMatch `json:"matches"`
 	Standings []GroupStanding    `json:"standings"`
 }
@@ -451,7 +451,12 @@ func startCacheRefresh(apiKey string) {
 	}()
 }
 
-func webhookHandler(w http.ResponseWriter, r *http.Request) {
+func dataHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		return
+	}
+
 	start := time.Now()
 
 	matches, standings, ready, lastErr := cache.snapshot()
@@ -461,8 +466,8 @@ func webhookHandler(w http.ResponseWriter, r *http.Request) {
 			msg = fmt.Sprintf("Cache unavailable: %v", lastErr)
 		}
 		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, msg), http.StatusServiceUnavailable)
-		webhookRequestsTotal.WithLabelValues("503").Inc()
-		webhookDuration.Observe(time.Since(start).Seconds())
+		dataRequestsTotal.WithLabelValues("503").Inc()
+		dataDuration.Observe(time.Since(start).Seconds())
 		return
 	}
 
@@ -471,7 +476,7 @@ func webhookHandler(w http.ResponseWriter, r *http.Request) {
 
 	filtered := filterMatches(matches, time.Now(), daysBack, daysAhead)
 
-	resp := WebhookResponse{
+	resp := DataResponse{
 		Matches:   filtered,
 		Standings: standings,
 	}
@@ -479,8 +484,8 @@ func webhookHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)
 
-	webhookRequestsTotal.WithLabelValues("200").Inc()
-	webhookDuration.Observe(time.Since(start).Seconds())
+	dataRequestsTotal.WithLabelValues("200").Inc()
+	dataDuration.Observe(time.Since(start).Seconds())
 }
 
 func parseIntParam(r *http.Request, name string, defaultVal int) int {
@@ -523,11 +528,11 @@ func main() {
 
 	startCacheRefresh(apiKey)
 
-	http.HandleFunc("/webhook", webhookHandler)
+	http.HandleFunc("/data", dataHandler)
 	http.HandleFunc("/health", healthHandler)
 	http.Handle("/metrics", promhttp.Handler())
 	http.HandleFunc("/cache", cacheStatusHandler)
 
-	log.Printf("TRMNL World Cup webhook server running on port %s", port)
+	log.Printf("TRMNL World Cup data server running on port %s", port)
 	log.Fatal(http.ListenAndServe(":"+port, nil))
 }
