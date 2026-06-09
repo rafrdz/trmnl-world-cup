@@ -82,10 +82,14 @@
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
+    width: 100%;
+    box-sizing: border-box;
   }
   .wc-group {
     flex: 1 1 calc(16.66% - 6px);
-    min-width: 90px;
+    min-width: 80px;
+    max-width: calc(25% - 6px);
+    overflow: hidden;
   }
   .wc-group-header {
     margin-bottom: 2px;
@@ -96,6 +100,8 @@
     display: flex;
     align-items: center;
     padding: 1px 0;
+    width: 100%;
+    box-sizing: border-box;
   }
   .wc-table-header {
     border-bottom: 1px solid #c0c0c0;
@@ -106,10 +112,10 @@
   .wc-table-row:last-child {
     border-bottom: none;
   }
-  .wc-col-pos { width: 16px; text-align: center; }
-  .wc-col-team { flex: 1; padding: 0 2px; }
-  .wc-col-stat { width: 20px; text-align: center; }
-  .wc-col-pts { width: 22px; text-align: center; font-weight: bold; }
+  .wc-col-pos { width: 14px; text-align: center; }
+  .wc-col-team { flex: 1; min-width: 0; padding: 0 2px; overflow: hidden; }
+  .wc-col-stat { width: 18px; text-align: center; }
+  .wc-col-pts { width: 20px; text-align: center; font-weight: bold; }
 </style>
 
 <script>
