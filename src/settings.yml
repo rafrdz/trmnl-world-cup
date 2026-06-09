@@ -2,7 +2,7 @@
 strategy: polling
 no_screen_padding: 'no'
 dark_mode: 'no'
-polling_url: "##{{ server_url }}/data?days_back=##{{ days_back }}&days_ahead=##{{ days_ahead }}"
+polling_url: "{{ server_url }}/data?days_back={{ days_back }}&days_ahead={{ days_ahead }}"
 name: World Cup 2026
 refresh_interval: 15
 custom_fields:
