@@ -10,11 +10,100 @@
       <span class="title title--small" data-pixel-perfect="true">No matches</span>
     </div>
   {% elsif live.size > 0 %}
-    {% render "matches_section", section_matches: live, section_title: "LIVE", section_limit: 3, section_live: true %}
+    <div class="wc-section">
+      <div class="wc-section-header">
+        <span class="label label--small label--inverted">LIVE</span>
+      </div>
+      {% for m in live limit: 3 %}
+        <div class="wc-match">
+          <span class="description wc-team wc-team--home">
+            {{ m.homeTeam.tla | default: m.homeTeam.shortName | default: "TBD" }}
+            {% if m.homeTeam.crest %}<img class="wc-crest" src="{{ m.homeTeam.crest }}" />{% endif %}
+          </span>
+          <span class="wc-score">
+            {% if m.status == "IN_PLAY" or m.status == "PAUSED" %}
+              <span class="value value--xxsmall" style="font-weight:900">{{ m.score.fullTime.home }} – {{ m.score.fullTime.away }}</span>
+            {% else %}
+              <span class="label label--small label--outline">–</span>
+            {% endif %}
+            {% if m.group %}
+              <div class="wc-stage"><span class="label label--xsmall label--gray">{{ m.group | remove: "GROUP_" | remove: "Group " }}</span></div>
+            {% elsif m.stage and m.stage != "GROUP_STAGE" %}
+              <div class="wc-stage"><span class="label label--xsmall label--gray">{{ m.stage | replace: "_", " " | capitalize }}</span></div>
+            {% endif %}
+          </span>
+          <span class="description wc-team wc-team--away">
+            {% if m.awayTeam.crest %}<img class="wc-crest" src="{{ m.awayTeam.crest }}" />{% endif %}
+            {{ m.awayTeam.tla | default: m.awayTeam.shortName | default: "TBD" }}
+          </span>
+        </div>
+      {% endfor %}
+    </div>
   {% elsif timed.size > 0 %}
-    {% render "matches_section", section_matches: timed, section_title: "NEXT", section_limit: 3 %}
+    <div class="wc-section">
+      <div class="wc-section-header">
+        <span class="label label--small label--gray">NEXT</span>
+      </div>
+      {% for m in timed limit: 3 %}
+        <div class="wc-match">
+          <span class="description wc-team wc-team--home">
+            {{ m.homeTeam.tla | default: m.homeTeam.shortName | default: "TBD" }}
+            {% if m.homeTeam.crest %}<img class="wc-crest" src="{{ m.homeTeam.crest }}" />{% endif %}
+          </span>
+          <span class="wc-score">
+            {% if m.status == "TIMED" or m.status == "SCHEDULED" %}
+              <span class="label label--small" data-utc-time="{{ m.utcDate }}">{{ m.utcDate | date: "%H:%M" }}</span>
+            {% elsif m.status == "POSTPONED" %}
+              <span class="label label--small label--outline">PPD</span>
+            {% else %}
+              <span class="label label--small label--outline">–</span>
+            {% endif %}
+            {% if m.group %}
+              <div class="wc-stage"><span class="label label--xsmall label--gray">{{ m.group | remove: "GROUP_" | remove: "Group " }}</span></div>
+            {% elsif m.stage and m.stage != "GROUP_STAGE" %}
+              <div class="wc-stage"><span class="label label--xsmall label--gray">{{ m.stage | replace: "_", " " | capitalize }}</span></div>
+            {% endif %}
+          </span>
+          <span class="description wc-team wc-team--away">
+            {% if m.awayTeam.crest %}<img class="wc-crest" src="{{ m.awayTeam.crest }}" />{% endif %}
+            {{ m.awayTeam.tla | default: m.awayTeam.shortName | default: "TBD" }}
+          </span>
+        </div>
+      {% endfor %}
+    </div>
   {% else %}
-    {% render "matches_section", section_matches: finished, section_title: "RESULTS", section_limit: 3 %}
+    <div class="wc-section">
+      <div class="wc-section-header">
+        <span class="label label--small label--gray">RESULTS</span>
+      </div>
+      {% for m in finished limit: 3 %}
+        <div class="wc-match">
+          <span class="description wc-team wc-team--home">
+            {{ m.homeTeam.tla | default: m.homeTeam.shortName | default: "TBD" }}
+            {% if m.homeTeam.crest %}<img class="wc-crest" src="{{ m.homeTeam.crest }}" />{% endif %}
+          </span>
+          <span class="wc-score">
+            {% if m.status == "FINISHED" %}
+              <span class="value value--xxsmall">{{ m.score.fullTime.home }} – {{ m.score.fullTime.away }}</span>
+            {% else %}
+              <span class="label label--small label--outline">–</span>
+            {% endif %}
+            {% if m.group %}
+              <div class="wc-stage"><span class="label label--xsmall label--gray">{{ m.group | remove: "GROUP_" | remove: "Group " }}</span></div>
+            {% elsif m.stage and m.stage != "GROUP_STAGE" %}
+              <div class="wc-stage"><span class="label label--xsmall label--gray">{{ m.stage | replace: "_", " " | capitalize }}</span></div>
+            {% endif %}
+          </span>
+          <span class="description wc-team wc-team--away">
+            {% if m.awayTeam.crest %}<img class="wc-crest" src="{{ m.awayTeam.crest }}" />{% endif %}
+            {{ m.awayTeam.tla | default: m.awayTeam.shortName | default: "TBD" }}
+          </span>
+        </div>
+      {% endfor %}
+    </div>
   {% endif %}
 </div>
-{% render "wc_title_bar", title_text: "WC 2026" %}
+
+<div class="title_bar">
+  <span class="title">{{ "WC 2026" }}</span>
+</div>
