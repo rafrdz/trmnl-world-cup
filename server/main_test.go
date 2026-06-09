@@ -151,16 +151,27 @@ func TestCacheStatusHandler(t *testing.T) {
 	}
 }
 
-func TestWebhookHandler_CacheNotReady(t *testing.T) {
+func TestDataHandler_MethodNotAllowed(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/data", nil)
+	w := httptest.NewRecorder()
+
+	dataHandler(w, req)
+
+	if w.Code != http.StatusMethodNotAllowed {
+		t.Errorf("status = %d, want %d", w.Code, http.StatusMethodNotAllowed)
+	}
+}
+
+func TestDataHandler_CacheNotReady(t *testing.T) {
 	// Reset cache to empty state
 	oldCache := *cache
 	defer func() { *cache = oldCache }()
 	*cache = matchCache{}
 
-	req := httptest.NewRequest(http.MethodGet, "/webhook", nil)
+	req := httptest.NewRequest(http.MethodGet, "/data", nil)
 	w := httptest.NewRecorder()
 
-	webhookHandler(w, req)
+	dataHandler(w, req)
 
 	if w.Code != http.StatusServiceUnavailable {
 		t.Errorf("status = %d, want %d", w.Code, http.StatusServiceUnavailable)
@@ -448,7 +459,7 @@ func TestFilterMatches_LiveAlwaysIncluded(t *testing.T) {
 	}
 }
 
-func TestWebhookHandler_WithCache(t *testing.T) {
+func TestDataHandler_WithCache(t *testing.T) {
 	oldCache := *cache
 	defer func() { *cache = oldCache }()
 
@@ -459,16 +470,16 @@ func TestWebhookHandler_WithCache(t *testing.T) {
 		}
 
 		// Request with large window to get all matches
-		req := httptest.NewRequest(http.MethodGet, "/webhook?days_back=30&days_ahead=30", nil)
+		req := httptest.NewRequest(http.MethodGet, "/data?days_back=30&days_ahead=30", nil)
 		w := httptest.NewRecorder()
 
-		webhookHandler(w, req)
+		dataHandler(w, req)
 
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
 		}
 
-		var resp WebhookResponse
+		var resp DataResponse
 		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 			t.Fatalf("invalid JSON: %v", err)
 		}
@@ -524,11 +535,11 @@ func TestParseIntParam(t *testing.T) {
 		defaultVal int
 		want       int
 	}{
-		{"missing param uses default", "/webhook", "days_back", 1, 1},
-		{"valid param", "/webhook?days_back=3", "days_back", 1, 3},
-		{"zero is valid", "/webhook?days_back=0", "days_back", 1, 0},
-		{"negative falls back to default", "/webhook?days_back=-1", "days_back", 1, 1},
-		{"non-numeric falls back to default", "/webhook?days_back=abc", "days_back", 1, 1},
+		{"missing param uses default", "/data", "days_back", 1, 1},
+		{"valid param", "/data?days_back=3", "days_back", 1, 3},
+		{"zero is valid", "/data?days_back=0", "days_back", 1, 0},
+		{"negative falls back to default", "/data?days_back=-1", "days_back", 1, 1},
+		{"non-numeric falls back to default", "/data?days_back=abc", "days_back", 1, 1},
 	}
 
 	for _, tt := range tests {
