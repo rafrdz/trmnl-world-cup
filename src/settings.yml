@@ -1,8 +1,8 @@
 ---
-strategy: webhook
+strategy: polling
 no_screen_padding: 'no'
 dark_mode: 'no'
-webhook_url: "{{ webhook_url }}/webhook?days_back={{ days_back }}&days_ahead={{ days_ahead }}"
+polling_url: "##{{ server_url }}/data?days_back=##{{ days_back }}&days_ahead=##{{ days_ahead }}"
 name: World Cup 2026
 refresh_interval: 15
 custom_fields:
@@ -12,10 +12,10 @@ custom_fields:
     description: Follow FIFA World Cup 2026 matches, live scores, and results on your TRMNL display.
     github_url: https://github.com/rafrdz/trmnl-world-cup
     learn_more_url: https://www.football-data.org/
-  - keyname: webhook_url
-    name: Webhook URL
+  - keyname: server_url
+    name: Server URL
     field_type: text
-    description: "The URL of the webhook server (e.g. https://your-server.com)"
+    description: "The URL of the data server (e.g. https://your-server.com)"
     placeholder: "https://your-server.com"
   - keyname: days_back
     name: Days Back (Results)
