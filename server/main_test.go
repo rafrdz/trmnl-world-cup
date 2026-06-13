@@ -474,11 +474,14 @@ func TestFilterMatches_TimezoneConversion(t *testing.T) {
 		t.Errorf("without timezone, localTime should be empty, got %q", got[0].LocalTime)
 	}
 
-	// With timezone, localTime should be converted
+	// With timezone, localTime and localDate should be converted
 	loc, _ := time.LoadLocation("America/Chicago")
 	got = filterMatches(matches, now, 0, 1, loc)
 	if len(got) != 1 || got[0].LocalTime != "13:00" {
 		t.Errorf("with America/Chicago, expected localTime=13:00, got %q", got[0].LocalTime)
+	}
+	if got[0].LocalDate != "Jun 15" {
+		t.Errorf("with America/Chicago, expected localDate=Jun 15, got %q", got[0].LocalDate)
 	}
 }
 

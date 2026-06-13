@@ -131,6 +131,7 @@ type TransformedMatch struct {
 	Status    string          `json:"status"`
 	UTCDate   string          `json:"utcDate"`
 	LocalTime string          `json:"localTime,omitempty"`
+	LocalDate string          `json:"localDate,omitempty"`
 	Stage     string          `json:"stage"`
 	Group     string          `json:"group"`
 	Matchday  int             `json:"matchday"`
@@ -378,7 +379,9 @@ func filterMatches(matches []cachedMatch, now time.Time, daysBack, daysAhead int
 		if include {
 			tm := m.TransformedMatch
 			if loc != nil && !m.parsedTime.IsZero() {
-				tm.LocalTime = m.parsedTime.In(loc).Format("15:04")
+				local := m.parsedTime.In(loc)
+				tm.LocalTime = local.Format("15:04")
+				tm.LocalDate = local.Format("Jan 02")
 			}
 			filtered = append(filtered, tm)
 		}

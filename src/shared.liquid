@@ -16,8 +16,7 @@
     width: 100%;
   }
   .wc-standings-section {
-    flex: 1;
-    min-height: 0;
+    margin-top: auto;
     width: 100%;
     overflow: hidden;
     box-sizing: border-box;
@@ -152,20 +151,6 @@
         var d = new Date(el.getAttribute('data-utc-time'));
         el.textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
       } catch(e) {}
-    });
-
-    var today = new Date();
-    var yesterday = new Date(today);
-    yesterday.setDate(today.getDate() - 1);
-    var tomorrow = new Date(today);
-    tomorrow.setDate(today.getDate() + 1);
-    var fmt = function(d) { return d.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
-
-    document.querySelectorAll('[data-panel-date]').forEach(function(el) {
-      var type = el.getAttribute('data-panel-date');
-      if (type === 'live') el.textContent = fmt(today);
-      else if (type === 'upcoming') el.textContent = fmt(today) + ' – ' + fmt(tomorrow);
-      else if (type === 'results') el.textContent = fmt(yesterday) + ' – ' + fmt(today);
     });
 
     document.querySelectorAll('[data-match-date]').forEach(function(el) {

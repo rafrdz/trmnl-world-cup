@@ -19,7 +19,9 @@
           <div class="wc-section">
             <div class="wc-section-header">
               <span class="label label--small label--inverted">● LIVE</span>
-              <span class="label label--xsmall label--gray" data-panel-date="live"></span>
+              {% assign live_first_date = live | first %}
+              {% assign live_last_date = live | last %}
+              <span class="label label--xsmall label--gray">{{ live_first_date.localDate | default: live_first_date.utcDate | date: "%b %d" }}{% if live_last_date.utcDate != live_first_date.utcDate %} – {{ live_last_date.localDate | default: live_last_date.utcDate | date: "%b %d" }}{% endif %}</span>
             </div>
             {% for m in live limit: 8 %}
               <div class="wc-match">
@@ -54,11 +56,13 @@
           <div class="wc-section">
             <div class="wc-section-header">
               <span class="label label--small label--gray">UPCOMING</span>
-              <span class="label label--xsmall label--gray" data-panel-date="upcoming"></span>
+              {% assign upcoming_first = upcoming | first %}
+              {% assign upcoming_last = upcoming | last %}
+              <span class="label label--xsmall label--gray">{{ upcoming_first.localDate | default: upcoming_first.utcDate | date: "%b %d" }}{% if upcoming_last.utcDate != upcoming_first.utcDate %} – {{ upcoming_last.localDate | default: upcoming_last.utcDate | date: "%b %d" }}{% endif %}</span>
             </div>
             {% for m in upcoming limit: 8 %}
               <div class="wc-match">
-                <span class="label label--xsmall wc-date" data-match-date="{{ m.utcDate }}">{{ m.utcDate | date: "%b %d" }}</span>
+                <span class="label label--xsmall wc-date" {% unless m.localDate %}data-match-date="{{ m.utcDate }}"{% endunless %}>{{ m.localDate | default: m.utcDate | date: "%b %d" }}</span>
                 <span class="description wc-team wc-team--home">
                   {{ m.homeTeam.tla | default: m.homeTeam.shortName | default: "TBD" }}
                   {% if m.homeTeam.crest %}<img class="wc-crest" src="{{ m.homeTeam.crest }}" />{% endif %}
@@ -92,11 +96,13 @@
           <div class="wc-section">
             <div class="wc-section-header">
               <span class="label label--small label--gray">RESULTS</span>
-              <span class="label label--xsmall label--gray" data-panel-date="results"></span>
+              {% assign results_first = finished | first %}
+              {% assign results_last = finished | last %}
+              <span class="label label--xsmall label--gray">{{ results_last.localDate | default: results_last.utcDate | date: "%b %d" }}{% if results_first.utcDate != results_last.utcDate %} – {{ results_first.localDate | default: results_first.utcDate | date: "%b %d" }}{% endif %}</span>
             </div>
             {% for m in finished limit: 8 %}
               <div class="wc-match">
-                <span class="label label--xsmall wc-date" data-match-date="{{ m.utcDate }}">{{ m.utcDate | date: "%b %d" }}</span>
+                <span class="label label--xsmall wc-date" {% unless m.localDate %}data-match-date="{{ m.utcDate }}"{% endunless %}>{{ m.localDate | default: m.utcDate | date: "%b %d" }}</span>
                 <span class="description wc-team wc-team--home">
                   {{ m.homeTeam.tla | default: m.homeTeam.shortName | default: "TBD" }}
                   {% if m.homeTeam.crest %}<img class="wc-crest" src="{{ m.homeTeam.crest }}" />{% endif %}
