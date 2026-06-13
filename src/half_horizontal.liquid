@@ -58,7 +58,7 @@
             </span>
             <span class="wc-score">
               {% if m.status == "TIMED" or m.status == "SCHEDULED" %}
-                <span class="label label--small" data-utc-time="{{ m.utcDate }}">{{ m.utcDate | date: "%H:%M" }}</span>
+                <span class="label label--small" {% unless m.localTime %}data-utc-time="{{ m.utcDate }}"{% endunless %}>{{ m.localTime | default: m.utcDate | date: "%H:%M" }}</span>
               {% elsif m.status == "POSTPONED" %}
                 <span class="label label--small label--outline">PPD</span>
               {% else %}

@@ -128,14 +128,15 @@ type TransformedTeam struct {
 }
 
 type TransformedMatch struct {
-	Status   string          `json:"status"`
-	UTCDate  string          `json:"utcDate"`
-	Stage    string          `json:"stage"`
-	Group    string          `json:"group"`
-	Matchday int             `json:"matchday"`
-	HomeTeam TransformedTeam `json:"homeTeam"`
-	AwayTeam TransformedTeam `json:"awayTeam"`
-	Score    Score           `json:"score"`
+	Status    string          `json:"status"`
+	UTCDate   string          `json:"utcDate"`
+	LocalTime string          `json:"localTime,omitempty"`
+	Stage     string          `json:"stage"`
+	Group     string          `json:"group"`
+	Matchday  int             `json:"matchday"`
+	HomeTeam  TransformedTeam `json:"homeTeam"`
+	AwayTeam  TransformedTeam `json:"awayTeam"`
+	Score     Score           `json:"score"`
 }
 
 // cachedMatch stores a transformed match along with its pre-parsed UTC time
@@ -360,19 +361,26 @@ func isLiveStatus(status string) bool {
 
 // filterMatches returns matches within the date window plus any live matches.
 // daysBack/daysAhead define calendar-day boundaries relative to now (truncated to midnight UTC).
-func filterMatches(matches []cachedMatch, now time.Time, daysBack, daysAhead int) []TransformedMatch {
+// If loc is non-nil, each match's LocalTime is set to the time formatted in that timezone.
+func filterMatches(matches []cachedMatch, now time.Time, daysBack, daysAhead int, loc *time.Location) []TransformedMatch {
 	midnight := now.UTC().Truncate(24 * time.Hour)
 	from := midnight.AddDate(0, 0, -daysBack)
 	to := midnight.AddDate(0, 0, daysAhead+1) // +1 to include the full "ahead" day
 
 	filtered := make([]TransformedMatch, 0)
 	for _, m := range matches {
+		include := false
 		if isLiveStatus(m.Status) {
-			filtered = append(filtered, m.TransformedMatch)
-			continue
+			include = true
+		} else if !m.parsedTime.Before(from) && m.parsedTime.Before(to) {
+			include = true
 		}
-		if !m.parsedTime.Before(from) && m.parsedTime.Before(to) {
-			filtered = append(filtered, m.TransformedMatch)
+		if include {
+			tm := m.TransformedMatch
+			if loc != nil && !m.parsedTime.IsZero() {
+				tm.LocalTime = m.parsedTime.In(loc).Format("15:04")
+			}
+			filtered = append(filtered, tm)
 		}
 	}
 	return filtered
@@ -474,7 +482,14 @@ func dataHandler(w http.ResponseWriter, r *http.Request) {
 	daysBack := parseIntParam(r, "days_back", 1)
 	daysAhead := parseIntParam(r, "days_ahead", 1)
 
-	filtered := filterMatches(matches, time.Now(), daysBack, daysAhead)
+	var loc *time.Location
+	if tz := r.URL.Query().Get("timezone"); tz != "" {
+		if parsed, err := time.LoadLocation(tz); err == nil {
+			loc = parsed
+		}
+	}
+
+	filtered := filterMatches(matches, time.Now(), daysBack, daysAhead, loc)
 
 	resp := DataResponse{
 		Matches:   filtered,

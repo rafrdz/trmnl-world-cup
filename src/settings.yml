@@ -2,7 +2,7 @@
 strategy: polling
 no_screen_padding: 'no'
 dark_mode: 'no'
-polling_url: "{{ server_url }}/data?days_back={{ days_back }}&days_ahead={{ days_ahead }}"
+polling_url: "{{ server_url }}/data?days_back={{ days_back }}&days_ahead={{ days_ahead }}&timezone={{ timezone }}"
 name: World Cup 2026
 refresh_interval: 15
 custom_fields:
@@ -27,3 +27,8 @@ custom_fields:
     field_type: number
     description: "How many days of upcoming matches to show (default: 1)"
     placeholder: "1"
+  - keyname: timezone
+    name: Timezone
+    field_type: text
+    description: "Your IANA timezone for match times (e.g. America/New_York, Europe/London). Defaults to UTC."
+    placeholder: "America/New_York"

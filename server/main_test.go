@@ -427,7 +427,7 @@ func TestFilterMatches(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := filterMatches(allMatches, now, tt.daysBack, tt.daysAhead)
+			got := filterMatches(allMatches, now, tt.daysBack, tt.daysAhead, nil)
 			if len(got) != tt.wantCount {
 				dates := make([]string, len(got))
 				for i, m := range got {
@@ -453,9 +453,32 @@ func TestFilterMatches_LiveAlwaysIncluded(t *testing.T) {
 		},
 	}
 
-	got := filterMatches(matches, now, 1, 1)
+	got := filterMatches(matches, now, 1, 1, nil)
 	if len(got) != 2 {
 		t.Errorf("live matches should always be included, got %d", len(got))
+	}
+}
+
+func TestFilterMatches_TimezoneConversion(t *testing.T) {
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	matches := []cachedMatch{
+		{
+			TransformedMatch: TransformedMatch{Status: "TIMED", UTCDate: "2026-06-15T18:00:00Z"},
+			parsedTime:       time.Date(2026, 6, 15, 18, 0, 0, 0, time.UTC),
+		},
+	}
+
+	// Without timezone, localTime should be empty
+	got := filterMatches(matches, now, 0, 1, nil)
+	if len(got) != 1 || got[0].LocalTime != "" {
+		t.Errorf("without timezone, localTime should be empty, got %q", got[0].LocalTime)
+	}
+
+	// With timezone, localTime should be converted
+	loc, _ := time.LoadLocation("America/Chicago")
+	got = filterMatches(matches, now, 0, 1, loc)
+	if len(got) != 1 || got[0].LocalTime != "13:00" {
+		t.Errorf("with America/Chicago, expected localTime=13:00, got %q", got[0].LocalTime)
 	}
 }
 
