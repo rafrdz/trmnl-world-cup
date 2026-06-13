@@ -1,4 +1,27 @@
 <style>
+  .wc-layout {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+    box-sizing: border-box;
+  }
+  .wc-matches-row {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+  }
+  .wc-standings-section {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    overflow: hidden;
+    box-sizing: border-box;
+  }
   .wc-match {
     display: flex;
     align-items: center;
@@ -81,19 +104,19 @@
   .wc-standings-grid {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 2px 4px;
     width: 100%;
     box-sizing: border-box;
   }
   .wc-group {
-    flex: 1 1 calc(16.66% - 6px);
-    min-width: 80px;
-    max-width: calc(25% - 6px);
+    flex: 1 1 calc(16.66% - 4px);
+    min-width: 0;
+    max-width: calc(16.66% - 4px);
     overflow: hidden;
   }
   .wc-group-header {
-    margin-bottom: 2px;
-    padding-bottom: 2px;
+    margin-bottom: 1px;
+    padding-bottom: 1px;
     border-bottom: 1px solid #000;
   }
   .wc-table-header, .wc-table-row {
@@ -102,6 +125,10 @@
     padding: 1px 0;
     width: 100%;
     box-sizing: border-box;
+  }
+  .wc-table-header > *, .wc-table-row > * {
+    font-size: 10px !important;
+    line-height: 1.2 !important;
   }
   .wc-table-header {
     border-bottom: 1px solid #c0c0c0;
@@ -112,10 +139,10 @@
   .wc-table-row:last-child {
     border-bottom: none;
   }
-  .wc-col-pos { width: 14px; text-align: center; }
-  .wc-col-team { flex: 1; min-width: 0; padding: 0 2px; overflow: hidden; }
-  .wc-col-stat { width: 18px; text-align: center; }
-  .wc-col-pts { width: 20px; text-align: center; font-weight: bold; }
+  .wc-col-pos { width: 12px; text-align: center; }
+  .wc-col-team { flex: 1; min-width: 0; padding: 0 1px; overflow: hidden; }
+  .wc-col-stat { width: 14px; text-align: center; }
+  .wc-col-pts { width: 16px; text-align: center; font-weight: bold; }
 </style>
 
 <script>
