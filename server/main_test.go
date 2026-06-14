@@ -105,52 +105,6 @@ func TestHealthHandler_CacheNotReady(t *testing.T) {
 	}
 }
 
-func TestCacheStatusHandler(t *testing.T) {
-	oldCache := *cache
-	defer func() { *cache = oldCache }()
-
-	cache.update(
-		[]cachedMatch{{TransformedMatch: TransformedMatch{Status: "IN_PLAY"}}},
-		[]GroupStanding{{Group: "A"}, {Group: "B"}},
-		true,
-	)
-
-	req := httptest.NewRequest(http.MethodGet, "/cache", nil)
-	w := httptest.NewRecorder()
-
-	cacheStatusHandler(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
-	}
-
-	var status cacheStatus
-	if err := json.Unmarshal(w.Body.Bytes(), &status); err != nil {
-		t.Fatalf("invalid JSON: %v", err)
-	}
-	if !status.Ready {
-		t.Error("expected ready=true")
-	}
-	if !status.HasLiveMatches {
-		t.Error("expected has_live_matches=true")
-	}
-	if status.MatchCount != 1 {
-		t.Errorf("match_count = %d, want 1", status.MatchCount)
-	}
-	if status.GroupCount != 2 {
-		t.Errorf("group_count = %d, want 2", status.GroupCount)
-	}
-	if status.RefreshInterval != liveRefreshInterval.String() {
-		t.Errorf("refresh_interval = %q, want %q", status.RefreshInterval, liveRefreshInterval.String())
-	}
-	if status.LastUpdated == nil {
-		t.Error("expected last_updated to be set")
-	}
-	if status.LastError != nil {
-		t.Errorf("expected no last_error, got %q", *status.LastError)
-	}
-}
-
 func TestDataHandler_MethodNotAllowed(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/data", nil)
 	w := httptest.NewRecorder()

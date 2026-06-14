@@ -219,40 +219,6 @@ func (c *matchCache) isReady() bool {
 	return c.ready
 }
 
-func (c *matchCache) status() cacheStatus {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	s := cacheStatus{
-		Ready:          c.ready,
-		HasLiveMatches: c.hasLiveMatches,
-		MatchCount:     len(c.matches),
-		GroupCount:     len(c.standings),
-	}
-	if !c.lastUpdated.IsZero() {
-		s.LastUpdated = &c.lastUpdated
-	}
-	if c.lastError != nil {
-		errStr := c.lastError.Error()
-		s.LastError = &errStr
-	}
-	if c.hasLiveMatches {
-		s.RefreshInterval = liveRefreshInterval.String()
-	} else {
-		s.RefreshInterval = defaultRefreshInterval.String()
-	}
-	return s
-}
-
-type cacheStatus struct {
-	Ready           bool       `json:"ready"`
-	LastUpdated     *time.Time `json:"last_updated,omitempty"`
-	LastError       *string    `json:"last_error,omitempty"`
-	HasLiveMatches  bool       `json:"has_live_matches"`
-	RefreshInterval string     `json:"refresh_interval"`
-	MatchCount      int        `json:"match_count"`
-	GroupCount      int        `json:"group_count"`
-}
-
 var cache = &matchCache{}
 
 func fetchFootballData(endpoint, apiKey string) ([]byte, error) {
@@ -530,11 +496,6 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte(`{"status":"ok"}`))
 }
 
-func cacheStatusHandler(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(cache.status())
-}
-
 // ipAllowlist holds the set of allowed IPs, refreshed periodically from TRMNL's API.
 type ipAllowlist struct {
 	mu      sync.RWMutex
@@ -678,7 +639,6 @@ func main() {
 	}
 	http.HandleFunc("/health", healthHandler)
 	http.Handle("/metrics", promhttp.Handler())
-	http.HandleFunc("/cache", cacheStatusHandler)
 
 	log.Printf("TRMNL World Cup data server running on port %s", port)
 	log.Fatal(http.ListenAndServe(":"+port, nil))
