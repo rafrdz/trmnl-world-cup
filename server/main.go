@@ -332,7 +332,14 @@ func isLiveStatus(status string) bool {
 // daysBack/daysAhead define calendar-day boundaries relative to now (truncated to midnight UTC).
 // If loc is non-nil, each match's LocalTime is set to the time formatted in that timezone.
 func filterMatches(matches []cachedMatch, now time.Time, daysBack, daysAhead int, loc *time.Location) []TransformedMatch {
-	midnight := now.UTC().Truncate(24 * time.Hour)
+	// Use local midnight when a timezone is provided, otherwise UTC midnight
+	var midnight time.Time
+	if loc != nil {
+		y, mo, d := now.In(loc).Date()
+		midnight = time.Date(y, mo, d, 0, 0, 0, 0, loc)
+	} else {
+		midnight = now.UTC().Truncate(24 * time.Hour)
+	}
 	from := midnight.AddDate(0, 0, -daysBack)
 	to := midnight.AddDate(0, 0, daysAhead+1) // +1 to include the full "ahead" day
 

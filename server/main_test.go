@@ -439,6 +439,41 @@ func TestFilterMatches_TimezoneConversion(t *testing.T) {
 	}
 }
 
+func TestFilterMatches_TimezoneWindowBoundary(t *testing.T) {
+	loc, _ := time.LoadLocation("America/Chicago")
+
+	// June 14 at 2pm CDT (19:00 UTC)
+	now := time.Date(2026, 6, 14, 19, 0, 0, 0, time.UTC)
+
+	matches := []cachedMatch{
+		{
+			// June 13 01:00 UTC = June 12 8:00 PM CDT — should NOT be in days_back=1
+			TransformedMatch: TransformedMatch{Status: "FINISHED", UTCDate: "2026-06-13T01:00:00Z"},
+			parsedTime:       time.Date(2026, 6, 13, 1, 0, 0, 0, time.UTC),
+		},
+		{
+			// June 13 06:00 UTC = June 13 1:00 AM CDT — should be in days_back=1
+			TransformedMatch: TransformedMatch{Status: "FINISHED", UTCDate: "2026-06-13T06:00:00Z"},
+			parsedTime:       time.Date(2026, 6, 13, 6, 0, 0, 0, time.UTC),
+		},
+	}
+
+	// With timezone, only the June 13 local match should be included
+	got := filterMatches(matches, now, 1, 0, loc)
+	if len(got) != 1 {
+		t.Fatalf("expected 1 match with timezone, got %d", len(got))
+	}
+	if got[0].UTCDate != "2026-06-13T06:00:00Z" {
+		t.Errorf("wrong match included: %s", got[0].UTCDate)
+	}
+
+	// Without timezone (UTC), both should be included since both are June 13 UTC
+	got = filterMatches(matches, now, 1, 0, nil)
+	if len(got) != 2 {
+		t.Fatalf("expected 2 matches without timezone, got %d", len(got))
+	}
+}
+
 func TestDataHandler_WithCache(t *testing.T) {
 	oldCache := *cache
 	defer func() { *cache = oldCache }()
