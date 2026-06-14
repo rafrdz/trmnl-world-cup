@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -533,6 +535,121 @@ func cacheStatusHandler(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(cache.status())
 }
 
+// ipAllowlist holds the set of allowed IPs, refreshed periodically from TRMNL's API.
+type ipAllowlist struct {
+	mu      sync.RWMutex
+	allowed map[string]bool
+}
+
+type trmnlIPResponse struct {
+	Data struct {
+		IPv4 []string `json:"ipv4"`
+		IPv6 []string `json:"ipv6"`
+	} `json:"data"`
+}
+
+func newIPAllowlist(extraIPs []string) *ipAllowlist {
+	al := &ipAllowlist{allowed: make(map[string]bool)}
+	for _, ip := range extraIPs {
+		ip = strings.TrimSpace(ip)
+		if ip != "" {
+			al.allowed[ip] = true
+		}
+	}
+	return al
+}
+
+func (al *ipAllowlist) refresh() error {
+	resp, err := httpClient.Get("https://trmnl.com/api/ips")
+	if err != nil {
+		return fmt.Errorf("fetching TRMNL IPs: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("TRMNL IPs API returned %d", resp.StatusCode)
+	}
+
+	var data trmnlIPResponse
+	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
+		return fmt.Errorf("parsing TRMNL IPs: %w", err)
+	}
+
+	al.mu.Lock()
+	defer al.mu.Unlock()
+
+	// Keep extra IPs, refresh TRMNL IPs
+	newAllowed := make(map[string]bool)
+	// Preserve non-TRMNL IPs from previous set by re-reading ALLOWED_IPS
+	if extra := os.Getenv("ALLOWED_IPS"); extra != "" {
+		for _, ip := range strings.Split(extra, ",") {
+			ip = strings.TrimSpace(ip)
+			if ip != "" {
+				newAllowed[ip] = true
+			}
+		}
+	}
+	for _, ip := range data.Data.IPv4 {
+		newAllowed[ip] = true
+	}
+	for _, ip := range data.Data.IPv6 {
+		newAllowed[ip] = true
+	}
+	al.allowed = newAllowed
+	log.Printf("IP allowlist refreshed: %d IPs", len(newAllowed))
+	return nil
+}
+
+func (al *ipAllowlist) contains(ip string) bool {
+	al.mu.RLock()
+	defer al.mu.RUnlock()
+	return al.allowed[ip]
+}
+
+func (al *ipAllowlist) startRefresh() {
+	if err := al.refresh(); err != nil {
+		log.Printf("Initial IP allowlist refresh failed: %v", err)
+	}
+	go func() {
+		for {
+			time.Sleep(1 * time.Hour)
+			if err := al.refresh(); err != nil {
+				log.Printf("IP allowlist refresh failed: %v", err)
+			}
+		}
+	}()
+}
+
+// extractClientIP returns the client IP from the request, checking
+// X-Forwarded-For and X-Real-IP headers first (for reverse proxies).
+func extractClientIP(r *http.Request) string {
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		// First IP in the chain is the original client
+		ip := strings.TrimSpace(strings.Split(xff, ",")[0])
+		return ip
+	}
+	if xri := r.Header.Get("X-Real-IP"); xri != "" {
+		return strings.TrimSpace(xri)
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+func ipAllowlistMiddleware(al *ipAllowlist, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		clientIP := extractClientIP(r)
+		if !al.contains(clientIP) {
+			log.Printf("Blocked request from %s", clientIP)
+			http.Error(w, `{"error":"forbidden"}`, http.StatusForbidden)
+			return
+		}
+		next(w, r)
+	}
+}
+
 func main() {
 	apiKey := os.Getenv("FOOTBALL_DATA_API_KEY")
 	if apiKey == "" {
@@ -546,7 +663,19 @@ func main() {
 
 	startCacheRefresh(apiKey)
 
-	http.HandleFunc("/data", dataHandler)
+	// Set up IP allowlist if ALLOWED_IPS is configured
+	var allowlist *ipAllowlist
+	if extraIPs := os.Getenv("ALLOWED_IPS"); extraIPs != "" {
+		allowlist = newIPAllowlist(strings.Split(extraIPs, ","))
+		allowlist.startRefresh()
+		log.Println("IP allowlist enabled (TRMNL IPs + ALLOWED_IPS)")
+	}
+
+	if allowlist != nil {
+		http.HandleFunc("/data", ipAllowlistMiddleware(allowlist, dataHandler))
+	} else {
+		http.HandleFunc("/data", dataHandler)
+	}
 	http.HandleFunc("/health", healthHandler)
 	http.Handle("/metrics", promhttp.Handler())
 	http.HandleFunc("/cache", cacheStatusHandler)
